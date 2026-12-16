@@ -10,7 +10,7 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 El repositorio contiene el esqueleto Tauri 2 + React + TypeScript + Vite, la configuración de calidad y pruebas, y una aplicación de validación que comprueba los cinco riesgos técnicos: barra de título personalizada, diálogos nativos, arrastrar y soltar, instancia única e impresión desde WebView2.
 
-Los resultados detallados y las comprobaciones pendientes están en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md).
+La Fase 0 se cierra con **tres comprobaciones interactivas pendientes** (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada. El detalle está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md).
 
 ## Tecnologías
 

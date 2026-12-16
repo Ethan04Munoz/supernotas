@@ -2,6 +2,16 @@
 
 Registro de entorno, spikes y decisiones tomadas durante la Fase 0. Se ejecutó en el equipo real con Windows 10 22H2.
 
+## Estado de la puerta de salida
+
+La base, las comprobaciones automáticas y los spikes de barra de título, diálogos, instancia única y eventos de arrastrar y soltar están verificados. La sesión de Windows permaneció bloqueada durante la validación, por lo que quedan **tres comprobaciones interactivas pendientes**, aceptadas para quedar documentadas:
+
+1. Redimensionar la ventana con ratón real desde el borde derecho y la esquina inferior derecha.
+2. Arrastrar un archivo real desde el Explorador de Windows y soltarlo sobre la ventana.
+3. Abrir, comprobar y cerrar el diálogo de impresión del sistema desde «Imprimir prueba».
+
+El detalle de cada una está en la sección correspondiente de este documento.
+
 ## Entorno verificado
 
 | Herramienta               | Versión / resultado                           |
