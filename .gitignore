@@ -1,0 +1,43 @@
+# Dependencias
+node_modules/
+
+# Build del frontend
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Artefactos de distribución
+artifacts/
+
+# Entorno y editores
+.env
+.env.*
+!.env.example
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Sistema
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Instrucciones locales para agentes
+AGENTS.md
