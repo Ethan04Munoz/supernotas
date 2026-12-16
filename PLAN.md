@@ -4,17 +4,17 @@ Bloc de notas para Windows 10 inspirado en el Bloc de notas de Windows 11: pesta
 
 ## 1. Decisiones de partida
 
-| Área | Decisión |
-|---|---|
-| Base | Tauri 2 + Rust + React + TypeScript + Vite |
-| Nombre e idioma | SuperNotas, interfaz solo en español |
-| Ventana | Una sola ventana e instancia, con pestañas integradas al estilo Windows 11 |
-| Alcance | Completo: búsqueda/reemplazo, ajuste de línea, zoom, barra de estado, codificación y saltos de línea, fuente configurable, impresión, números de línea opcionales, arrastrar y soltar, recientes y temas claro/oscuro |
-| Cierre | X y Alt+F4 cierran sin preguntar y guardan la sesión; los archivos solo cambian con Ctrl+S. Cerrar una pestaña modificada pregunta Guardar / No guardar / Cancelar |
-| Markdown | Vista previa de solo lectura para `.md`, `.markdown` y `.mkd`, como panel derecho redimensionable que se muestra u oculta; actualización en vivo y scroll independiente |
-| Datos | Sesión, borradores y ajustes en datos locales del usuario (`%LOCALAPPDATA%`) tanto en instalador como en portable |
-| Distribución | Instalador NSIS por usuario + ejecutable portable; integración opcional con `.txt` sin cambiar asociaciones sin permiso |
-| Archivos | Objetivo: notas normales, fluidas hasta ~5 MB; límite de 10 MB con aviso claro |
+| Área            | Decisión                                                                                                                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base            | Tauri 2 + Rust + React + TypeScript + Vite                                                                                                                                                                            |
+| Nombre e idioma | SuperNotas, interfaz solo en español                                                                                                                                                                                  |
+| Ventana         | Una sola ventana e instancia, con pestañas integradas al estilo Windows 11                                                                                                                                            |
+| Alcance         | Completo: búsqueda/reemplazo, ajuste de línea, zoom, barra de estado, codificación y saltos de línea, fuente configurable, impresión, números de línea opcionales, arrastrar y soltar, recientes y temas claro/oscuro |
+| Cierre          | X y Alt+F4 cierran sin preguntar y guardan la sesión; los archivos solo cambian con Ctrl+S. Cerrar una pestaña modificada pregunta Guardar / No guardar / Cancelar                                                    |
+| Markdown        | Vista previa de solo lectura para `.md`, `.markdown` y `.mkd`, como panel derecho redimensionable que se muestra u oculta; actualización en vivo y scroll independiente                                               |
+| Datos           | Sesión, borradores y ajustes en datos locales del usuario (`%LOCALAPPDATA%`) tanto en instalador como en portable                                                                                                     |
+| Distribución    | Instalador NSIS por usuario + ejecutable portable; integración opcional con `.txt` sin cambiar asociaciones sin permiso                                                                                               |
+| Archivos        | Objetivo: notas normales, fluidas hasta ~5 MB; límite de 10 MB con aviso claro                                                                                                                                        |
 
 ## 2. Arquitectura técnica
 
@@ -27,7 +27,7 @@ Bloc de notas para Windows 10 inspirado en el Bloc de notas de Windows 11: pesta
 ### Persistencia de la sesión
 
 ```text
-%LOCALAPPDATA%\com.supernotas.app\
+%LOCALAPPDATA%\com.supernotas.notepad\
   settings.json
   session\session.json        ← pestañas, orden, activa, cursores, zoom, estados
   session\drafts\<id>.txt     ← contenido de cada pestaña en UTF-8
@@ -59,20 +59,20 @@ Bloc de notas para Windows 10 inspirado en el Bloc de notas de Windows 11: pesta
 
 ### Atajos
 
-| Acción | Atajo |
-|---|---|
-| Nueva pestaña | Ctrl+N y Ctrl+T |
-| Abrir / Guardar / Guardar como | Ctrl+O / Ctrl+S / Ctrl+Shift+S |
-| Imprimir | Ctrl+P |
-| Cerrar pestaña | Ctrl+W |
-| Cambiar de pestaña | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+RePág, Ctrl+AvPág |
-| Ir a pestaña | Ctrl+1…8; Ctrl+9 va a la última |
-| Reabrir pestaña cerrada | Ctrl+Shift+T |
-| Edición | Ctrl+A, Ctrl+Z, Ctrl+Y y Ctrl+Shift+Z, Ctrl+X/C/V |
-| Buscar / siguiente / anterior / reemplazar | Ctrl+F / F3 / Shift+F3 / Ctrl+H |
-| Zoom | Ctrl++ o Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+rueda |
-| Vista previa Markdown | Ctrl+Shift+V (solo en archivos Markdown) |
-| Cerrar ventana | Alt+F4 o X |
+| Acción                                     | Atajo                                             |
+| ------------------------------------------ | ------------------------------------------------- |
+| Nueva pestaña                              | Ctrl+N y Ctrl+T                                   |
+| Abrir / Guardar / Guardar como             | Ctrl+O / Ctrl+S / Ctrl+Shift+S                    |
+| Imprimir                                   | Ctrl+P                                            |
+| Cerrar pestaña                             | Ctrl+W                                            |
+| Cambiar de pestaña                         | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+RePág, Ctrl+AvPág  |
+| Ir a pestaña                               | Ctrl+1…8; Ctrl+9 va a la última                   |
+| Reabrir pestaña cerrada                    | Ctrl+Shift+T                                      |
+| Edición                                    | Ctrl+A, Ctrl+Z, Ctrl+Y y Ctrl+Shift+Z, Ctrl+X/C/V |
+| Buscar / siguiente / anterior / reemplazar | Ctrl+F / F3 / Shift+F3 / Ctrl+H                   |
+| Zoom                                       | Ctrl++ o Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+rueda       |
+| Vista previa Markdown                      | Ctrl+Shift+V (solo en archivos Markdown)          |
+| Cerrar ventana                             | Alt+F4 o X                                        |
 
 - Los atajos de edición los gestiona el editor; los de aplicación se capturan antes de que WebView2 pueda interpretarlos (evitando su buscar, imprimir, zoom o recargar propios).
 - Zoom por pestaña, del 50 % al 300 % en pasos del 10 %, con 100 % por defecto; se guarda en la sesión.
@@ -107,11 +107,125 @@ Bloc de notas para Windows 10 inspirado en el Bloc de notas de Windows 11: pesta
 
 ## 4. Fases de implementación
 
-1. **Fase 0 — Preparación y pruebas de riesgo.** Instalar Rust MSVC (los Build Tools de Visual Studio 2026 y WebView2 ya están), crear el proyecto Tauri + React + TS, configurar lint, formato, pruebas y Git. Validar en Windows 10 la barra de título personalizada, la impresión desde WebView2, los diálogos nativos, arrastrar y soltar y la instancia única. Si la barra personalizada diera problemas, se usa la barra nativa con las pestañas justo debajo.
-2. **Fase 1 — Shell, editor y atajos.** Tokens visuales claro/oscuro, barra de título y pestañas, menús, editor CodeMirror por pestaña, barra de estado, zoom, ajuste de línea, números de línea, fuentes, buscar/reemplazar y gestor central de atajos.
-3. **Fase 2 — Archivos y sesión.** Backend de archivos con codificaciones y saltos de línea, abrir/guardar/guardar como, recientes, arrastrar y soltar, instancia única, sesión y borradores, restauración, conflictos, diálogo de pestaña modificada, cierre sin diálogo e impresión de texto plano. Aquí se valida el requisito central: escribir, cerrar con Alt+F4 y recuperar todo al reabrir.
-4. **Fase 3 — Vista previa Markdown.** Detección por extensión, panel redimensionable, renderizado en vivo, GFM, imágenes locales, enlaces, saneamiento, resaltado de código e impresión de la vista previa.
-5. **Fase 4 — Acabados, QA y distribución.** Pulido visual y de accesibilidad, icono, pruebas completas, instalador NSIS por usuario + portable, integración opcional con `.txt`, README y verificación de instalación en limpio en Windows 10 22H2.
+Cada fase deja la aplicación ejecutable, incluye sus pruebas y termina con una puerta de salida que debe cumplirse antes de pasar a la siguiente.
+
+| Fase | Foco                              | Hito al cerrar                                         | Riesgo     |
+| ---- | --------------------------------- | ------------------------------------------------------ | ---------- |
+| 0    | Fundaciones y pruebas de riesgo   | Base técnica validada en Windows 10                    | Alto       |
+| 1    | Shell visual, pestañas y menús    | Navegación y aspecto Win11 funcionando                 | Medio      |
+| 2    | Editor y edición                  | Edición de texto completa en memoria                   | Medio      |
+| 3    | Archivos y documentos             | Abrir, guardar e imprimir sin pérdida de datos         | Medio      |
+| 4    | Sesión, cierre y recuperación     | **MVP funcional**: cerrar sin guardar y recuperar todo | Alto       |
+| 5    | Vista previa Markdown e impresión | Funciones completas                                    | Medio-alto |
+| 6    | Integración, QA y distribución    | Instalador + portable verificados                      | Medio      |
+
+### Fase 0 — Fundaciones y reducción de riesgos
+
+**Objetivo:** dejar el proyecto listo y resolver pronto lo que podría obligar a rehacer trabajo.
+
+- Instalar Rust (toolchain MSVC mediante `rustup`); los Build Tools y WebView2 ya están.
+- Crear el proyecto Tauri 2 + React + TypeScript + Vite, estructura de carpetas, scripts npm, ESLint/Prettier, `rustfmt`/`clippy`, Vitest, `cargo test` y esqueleto de Playwright.
+- Configurar identificador `com.supernotas.notepad`, CSP inicial, capacidades mínimas de Tauri y ventana base.
+- **Spikes técnicos:** barra de título personalizada en Windows 10 (arrastrar, redimensionar, doble clic, ajustar a bordes, botones), impresión desde WebView2, diálogos nativos, arrastrar y soltar archivos e instancia única con argumentos.
+- Documentar decisión y plan alternativo si la barra personalizada falla.
+
+**Entregable:** esqueleto de app que arranca en Windows 10 con la estrategia de barra de título decidida y una prueba de impresión funcionando.
+
+**Puerta de salida:** build, lint y pruebas pasan; los cinco spikes están verificados en Windows 10 22H2.
+
+### Fase 1 — Shell visual, pestañas y menús
+
+**Objetivo:** construir toda la carcasa de la aplicación sin entrar aún en archivos ni sesión.
+
+- Tokens de diseño claro/oscuro inspirados en Windows 11 y tema que sigue al sistema.
+- Barra de título con pestañas integradas, botón `+`, controles de ventana y área de arrastre.
+- Pestañas: «Sin título N», activa, cambio con teclado, cierre, clic central, punto de modificación, arrastre para reordenar y desbordamiento horizontal.
+- Menús Archivo, Editar y Ver, botón de Ajustes y modal de Ajustes vacío; navegación completa por teclado.
+- Registro central de comandos y atajos, con captura previa para anular los atajos propios de WebView2.
+- Base del estado de pestañas/UI y sus pruebas unitarias.
+
+**Entregable:** ventana Win11 con pestañas vacías, menús y cambio de tema.
+
+**Puerta de salida:** todas las interacciones de pestañas y ventana funcionan en Windows 10; los atajos de la carcasa no disparan funciones del navegador.
+
+### Fase 2 — Editor y edición
+
+**Objetivo:** editor de texto plano completo, todavía sin tocar disco.
+
+- CodeMirror 6 con un `EditorState` por pestaña para conservar deshacer/rehacer, cursor y selección.
+- Ajuste de línea, números de línea opcionales, zoom por pestaña, fuente configurable y listado de fuentes del sistema.
+- Barra de estado: Ln/Col, selección/caracteres, zoom, codificación y fin de línea (estos dos últimos solo informativos hasta la Fase 3).
+- Buscar y reemplazar: mayúsculas, palabra completa, envolver, contador, Reemplazar, Reemplazar todo en un solo paso de deshacer, F3/Shift+F3 y Esc.
+- Menú contextual del editor y portapapeles; Tab inserta tabulación real, sin autoindentación ni autocierre.
+- Atajos de edición, zoom y vista; pruebas de componente y de lógica.
+
+**Entregable:** editor completo en memoria con múltiples pestañas y atajos estándar.
+
+**Puerta de salida:** cambiar de pestaña conserva historial y cursor; búsqueda/reemplazo y todos los atajos de edición funcionan sin interferencias de WebView2; un documento de 5 MB sigue siendo fluido.
+
+### Fase 3 — Archivos y documentos
+
+**Objetivo:** abrir, interpretar, guardar e imprimir archivos reales con seguridad.
+
+- Backend Rust: detección y conversión UTF-8, UTF-8 con BOM, UTF-16 LE/BE y ANSI; CRLF, LF y CR; límite de 10 MB y rechazo de binarios.
+- Abrir, Guardar y Guardar como con diálogos nativos; `.txt` por defecto; detección de archivo ya abierto; bloqueo de Guardar como sobre otra pestaña.
+- Seguimiento de cambios sin guardar; Ctrl+S solo escribe cuando el usuario lo pide.
+- Cambio de codificación y fin de línea desde la barra de estado, con aviso si ANSI pierde caracteres.
+- Archivos recientes (15), arrastrar y soltar, instancia única y apertura desde argumentos/Explorer.
+- Impresión de texto plano con Ctrl+P.
+
+**Entregable:** SuperNotas ya es un bloc de notas de archivos utilizable.
+
+**Puerta de salida:** archivos de prueba en todas las codificaciones y saltos de línea sobreviven a abrir–editar–guardar; el disco solo cambia con una acción explícita; recientes, drag & drop, argv e impresión funcionan.
+
+### Fase 4 — Sesión, cierre y recuperación
+
+**Objetivo:** cumplir el requisito central: cerrar sin guardar y encontrar todo al reabrir.
+
+- Almacén de sesión: `session.json` + borradores por pestaña, escritura atómica, copia de respaldo y versionado del esquema.
+- Volcado con retardo (~500 ms) y forzado al cambiar de pestaña o cerrar.
+- Interceptar X/Alt+F4, volcar lo pendiente y cerrar sin diálogos; manejo del fallo de escritura.
+- Restauración al inicio: pestañas, orden, activa, texto, cursor, scroll, zoom y estado de modificación; ajuste para continuar sesión o iniciar en blanco.
+- Diálogo de pestaña modificada: Guardar / No guardar / Cancelar; Cancelar en Guardar como mantiene la pestaña abierta.
+- Cierre de la última pestaña: aplica el diálogo si está modificada y después cierra la ventana; una sesión sin pestañas abre una nueva en blanco.
+- Conflictos por cambios externos, archivos desaparecidos, recientes inválidos y pila de Ctrl+Shift+T para pestañas cerradas.
+- Persistencia de tamaño, posición y estado maximizado de la ventana.
+
+**Entregable:** **MVP funcional** que ya satisface la petición original completa salvo Markdown.
+
+**Puerta de salida:** se cumplen los criterios de aceptación 1, 2, 3, 4 y 6; pruebas de restauración, cierre, cancelación, conflictos y recuperación tras matar el proceso.
+
+### Fase 5 — Vista previa Markdown e impresión completa
+
+**Objetivo:** añadir la vista previa de solo lectura y la impresión renderizada.
+
+- Disponible solo en `.md`, `.markdown` y `.mkd`; botón y Ctrl+Shift+V deshabilitados en el resto y habilitados al guardar como Markdown.
+- Panel derecho redimensionable (25–75 %, 50 % por defecto), editor siempre visible que se reajusta; ancho persistente y estado abierto/cerrado por pestaña.
+- Renderizado en vivo con retardo de 150–200 ms y scroll independiente.
+- GFM con tablas, tareas de solo lectura, tachado, autollenlaces, citas, resaltado de código y enlaces externos en el navegador.
+- HTML crudo deshabilitado, DOMPurify, bloqueo de imágenes remotas y apertura segura de enlaces.
+- Imágenes locales relativas mediante comando Rust con validación de tipo y tamaño, caché en memoria y marcador si faltan.
+- «Imprimir vista previa» cuando el panel está abierto, reutilizando el contenedor de impresión.
+
+**Entregable:** documentos Markdown editables con vista previa fiel lado a lado.
+
+**Puerta de salida:** criterio de aceptación 5 y pruebas de seguridad contra scripts, HTML crudo, imágenes remotas y navegación interna; el editor nunca queda oculto ni tapado.
+
+### Fase 6 — Acabados, QA y distribución
+
+**Objetivo:** convertir el MVP en una versión instalable y entregable.
+
+- Completar Ajustes (inicio, tema, fuente, ajustes de editor, ancho de vista previa, restablecer), diálogo Acerca de y textos de error.
+- Integración opcional con `.txt`: alta en «Abrir con» desde el instalador y botón que abre Aplicaciones predeterminadas de Windows.
+- Repaso de accesibilidad (foco visible, roles ARIA, navegación por teclado, contraste) y pulido visual.
+- Completar la matriz de pruebas: unitarias, componente, Playwright con IPC simulado, `cargo test` y pruebas nativas.
+- Icono, metadatos de versión, README y guía de uso.
+- Generar instalador NSIS por usuario y ejecutable portable; incluir arranque de WebView2 en el instalador.
+- Probar instalación limpia, desinstalación y portable en Windows 10 22H2.
+
+**Entregable:** versión 1.0 con instalador, portable, documentación y pruebas completas.
+
+**Puerta de salida:** pasan los 7 criterios de aceptación; instalador y portable funcionan en una instalación limpia; árbol limpio y etiqueta de versión creada.
 
 ## 5. Pruebas y criterios de aceptación
 
@@ -129,7 +243,7 @@ Bloc de notas para Windows 10 inspirado en el Bloc de notas de Windows 11: pesta
 
 ## 6. Riesgos y supuestos
 
-- **Rust no está instalado:** es el único prerrequisito grande que falta; se instala con `rustup` y la cadena MSVC.
+- **Rust:** se instaló la toolchain estable MSVC (1.100.1) con `rustup` durante la Fase 0; los Build Tools de Visual Studio 2026 y WebView2 159 ya estaban disponibles.
 - **Barra de título e impresión WebView2:** son los dos riesgos técnicos principales; se validan primero para no construir encima de una base frágil.
 - **Portable:** requiere WebView2 en el equipo de destino; el instalador incluye el instalador de arranque de WebView2 si falta.
 - **Privacidad:** los borradores locales no van cifrados; se puede desactivar la restauración en Ajustes.
