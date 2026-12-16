@@ -1,0 +1,124 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use tauri::{Emitter, Manager};
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SecondInstancePayload {
+    files: Vec<String>,
+    cwd: String,
+}
+
+/// Returns the existing files passed as command-line arguments, resolving relative paths.
+fn extract_file_args<I, S>(args: I, cwd: &Path) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut files = Vec::new();
+
+    for arg in args {
+        let arg = arg.as_ref();
+        if arg.is_empty() || arg.starts_with('-') {
+            continue;
+        }
+
+        let candidate = Path::new(arg);
+        let absolute = if candidate.is_absolute() {
+            candidate.to_path_buf()
+        } else {
+            cwd.join(candidate)
+        };
+
+        let absolute = std::path::absolute(&absolute).unwrap_or(absolute);
+        if !absolute.is_file() {
+            continue;
+        }
+
+        let normalized = absolute.to_string_lossy().into_owned();
+        if !files.contains(&normalized) {
+            files.push(normalized);
+        }
+    }
+
+    files
+}
+
+fn current_file_args() -> Vec<String> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    extract_file_args(std::env::args().skip(1), &cwd)
+}
+
+#[tauri::command]
+fn startup_files() -> Vec<String> {
+    current_file_args()
+}
+
+#[tauri::command]
+fn print_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|error| error.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let files = extract_file_args(argv.iter().skip(1), Path::new(&cwd));
+
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+
+            let _ = app.emit("second-instance-open", SecondInstancePayload { files, cwd });
+        }))
+        .invoke_handler(tauri::generate_handler![startup_files, print_main_window])
+        .run(tauri::generate_context!())
+        .expect("error while running SuperNotas");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_only_existing_files_and_resolves_relative_paths() {
+        let dir = std::env::temp_dir().join(format!("supernotas-args-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let file = dir.join("note.txt");
+        std::fs::write(&file, "hola").expect("write temp file");
+
+        let files = extract_file_args(
+            [
+                "--flag".to_string(),
+                "note.txt".to_string(),
+                file.to_string_lossy().into_owned(),
+                "missing.txt".to_string(),
+                dir.to_string_lossy().into_owned(),
+            ],
+            &dir,
+        );
+
+        assert_eq!(files, vec![file.to_string_lossy().into_owned()]);
+
+        std::fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn deduplicates_equivalent_arguments() {
+        let dir = std::env::temp_dir().join(format!("supernotas-dedupe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let file = dir.join("note.md");
+        std::fs::write(&file, "# nota").expect("write temp file");
+
+        let absolute = file.to_string_lossy().into_owned();
+        let files = extract_file_args(["note.md", absolute.as_str(), "note.md"], &dir);
+
+        assert_eq!(files, vec![absolute]);
+
+        std::fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+}
