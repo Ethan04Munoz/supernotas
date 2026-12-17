@@ -60,10 +60,53 @@ fn print_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.print().map_err(|error| error.to_string())
 }
 
+fn font_family_from_value_name(value_name: &str) -> Option<String> {
+    let family = value_name.split(" (").next()?.trim();
+    if family.is_empty() || family.starts_with('@') {
+        None
+    } else {
+        Some(family.to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn read_system_fonts() -> Vec<String> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        KEY_READ,
+    ) else {
+        return Vec::new();
+    };
+
+    let mut fonts: Vec<String> = key
+        .enum_values()
+        .filter_map(|entry| entry.ok())
+        .filter_map(|(name, _)| font_family_from_value_name(&name))
+        .collect();
+    fonts.sort_by_key(|name| name.to_lowercase());
+    fonts.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    fonts
+}
+
+#[cfg(not(target_os = "windows"))]
+fn read_system_fonts() -> Vec<String> {
+    Vec::new()
+}
+
+#[tauri::command]
+fn list_system_fonts() -> Vec<String> {
+    read_system_fonts()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let files = extract_file_args(argv.iter().skip(1), Path::new(&cwd));
 
@@ -75,7 +118,11 @@ pub fn run() {
 
             let _ = app.emit("second-instance-open", SecondInstancePayload { files, cwd });
         }))
-        .invoke_handler(tauri::generate_handler![startup_files, print_main_window])
+        .invoke_handler(tauri::generate_handler![
+            startup_files,
+            print_main_window,
+            list_system_fonts
+        ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotas");
 }
@@ -120,5 +167,22 @@ mod tests {
         assert_eq!(files, vec![absolute]);
 
         std::fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn strips_font_value_suffixes_and_skips_vertical_names() {
+        assert_eq!(
+            font_family_from_value_name("Consolas (TrueType)"),
+            Some("Consolas".to_string())
+        );
+        assert_eq!(
+            font_family_from_value_name("Segoe UI (OpenType)"),
+            Some("Segoe UI".to_string())
+        );
+        assert_eq!(
+            font_family_from_value_name("@Microsoft YaHei (TrueType)"),
+            None
+        );
+        assert_eq!(font_family_from_value_name("   "), None);
     }
 }

@@ -183,3 +183,19 @@ export function MonitorIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 10l4-4 4 4" />
+    </SvgIcon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 6l4 4 4-4" />
+    </SvgIcon>
+  );
+}

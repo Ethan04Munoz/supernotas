@@ -6,11 +6,13 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 1 — Shell visual, pestañas y menús.**
+**Fase 2 — Editor y edición.**
 
-La ventana ya integra la barra de título con pestañas, los menús Archivo, Editar y Ver, el modal de Ajustes con tema claro, oscuro o del sistema, el catálogo central de comandos y atajos y el estado de pestañas con sus pruebas. El panel central muestra todavía un marcador hasta que llegue el editor en la Fase 2.
+El panel central ya es un editor CodeMirror 6 con un estado por pestaña que conserva documento, cursor, selección e historial de deshacer/rehacer. Incluye ajuste de línea, números de línea opcionales, zoom independiente por pestaña, búsqueda y reemplazo con mayúsculas, palabra completa, envoltura, contador y reemplazo global en un solo paso de deshacer, barra de estado, menú contextual, portapapeles del sistema, fuente configurable con listado de fuentes de Windows y atajos de edición (`Tab` literal, sin autoindentación ni autocierre).
 
-Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md) y [`docs/phase-1-verification.md`](./docs/phase-1-verification.md).
+La codificación y el fin de línea de la barra de estado son todavía informativos; abrir, guardar, imprimir y la persistencia de sesión llegarán en las fases siguientes.
+
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md) y [`docs/phase-2-verification.md`](./docs/phase-2-verification.md).
 
 ## Tecnologías
 
@@ -72,7 +74,8 @@ La primera compilación de Rust tarda varios minutos; las siguientes son increme
 supernotas/
   src/                    Frontend React
     app/                  Catálogo de comandos, definición de menús y atajos
-    components/           Barra de título, pestañas, menús, diálogos e iconos
+    components/           Barra de título, pestañas, menús, diálogos, búsqueda e iconos
+    editor/               CodeMirror 6, búsqueda/reemplazo, portapapeles y estado del editor
     hooks/                Tema resuelto, estado de ventana y atajos de la app
     lib/                  Puente con APIs de Tauri y utilidades
     state/                Estado de pestañas
@@ -95,3 +98,4 @@ supernotas/
 - [`PLAN.md`](./PLAN.md): alcance, arquitectura, comportamiento y fases.
 - [`docs/phase-0-verification.md`](./docs/phase-0-verification.md): entorno, resultados de los spikes y decisiones tomadas.
 - [`docs/phase-1-verification.md`](./docs/phase-1-verification.md): shell, pestañas, menús, atajos y comprobaciones de la Fase 1.
+- [`docs/phase-2-verification.md`](./docs/phase-2-verification.md): editor, búsqueda y reemplazo, portapapeles, ajustes y comprobaciones de la Fase 2.

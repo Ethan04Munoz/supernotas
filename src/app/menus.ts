@@ -61,6 +61,10 @@ export const MENUS: MenuDefinition[] = [
       command('view.wordWrap'),
       command('view.lineNumbers'),
       command('view.statusBar'),
+      separator,
+      command('view.zoomIn'),
+      command('view.zoomOut'),
+      command('view.zoomReset'),
     ],
   },
 ];

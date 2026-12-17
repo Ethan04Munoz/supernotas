@@ -69,17 +69,19 @@ function installMatchMedia(initialDark: boolean) {
 }
 
 describe('App shell', () => {
-  it('renders the Phase 1 shell with title bar, menus, tabs and settings', async () => {
+  it('renders the shell with title bar, menus, tabs, editor and status bar', async () => {
     render(<App />);
 
     const initialTab = screen.getByRole('tab', { name: 'Sin título' });
     expect(initialTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
-    expect(screen.getByTestId('active-tab-name')).toHaveTextContent('Pestaña activa: Sin título');
     expect(screen.getByRole('tabpanel', { name: 'Sin título' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'El editor llega en la Fase 2' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Editor de texto' })).toBeInTheDocument();
+    expect(screen.getByTestId('status-position')).toHaveTextContent('Ln 1, Col 1');
+    expect(screen.getByTestId('status-characters')).toHaveTextContent('0 caracteres');
+    expect(screen.getByTestId('status-zoom')).toHaveTextContent('100 %');
+    expect(screen.getByText('UTF-8')).toBeInTheDocument();
+    expect(screen.getByText('CRLF')).toBeInTheDocument();
 
     const menubar = screen.getByRole('menubar', { name: 'Menú principal' });
     expect(menubar).toBeInTheDocument();
@@ -113,7 +115,7 @@ describe('App shell', () => {
 
     expect(screen.getAllByRole('tab')).toHaveLength(4);
     expect(getActiveTab()).toHaveTextContent('Sin título 4');
-    expect(screen.getByTestId('active-tab-name')).toHaveTextContent('Pestaña activa: Sin título 4');
+    expect(screen.getByRole('tabpanel', { name: 'Sin título 4' })).toBeInTheDocument();
 
     pressShortcut({ key: 'Tab', ctrlKey: true, shiftKey: true });
     expect(getActiveTab()).toHaveTextContent('Sin título 3');
@@ -137,7 +139,7 @@ describe('App shell', () => {
     expect(closeEvent.defaultPrevented).toBe(true);
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(getActiveTab()).toHaveTextContent('Sin título 3');
-    expect(screen.getByTestId('active-tab-name')).toHaveTextContent('Pestaña activa: Sin título 3');
+    expect(screen.getByRole('tabpanel', { name: 'Sin título 3' })).toBeInTheDocument();
   });
 
   it('keeps a fresh blank tab after closing the last one and supports middle click', async () => {
@@ -215,13 +217,13 @@ describe('App shell', () => {
 
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('menu', { name: 'Editar' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Editar' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Deshacer' })).toHaveFocus();
 
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('menu', { name: 'Ver' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', { name: 'Tema del sistema' })).toHaveFocus();
 
-    await user.keyboard('{End}');
+    await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('menuitemradio', { name: 'Tema oscuro' })).toHaveFocus();
 
     await user.keyboard('{Enter}');
@@ -241,6 +243,10 @@ describe('App shell', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Tema del sistema' })).toHaveAttribute(
       'aria-checked',
       'false',
+    );
+    expect(screen.getByRole('menuitemradio', { name: 'Ajuste de línea' })).toHaveAttribute(
+      'aria-checked',
+      'true',
     );
 
     await user.keyboard('{Escape}');
@@ -299,7 +305,7 @@ describe('App shell', () => {
     expect(settingsButton).toHaveFocus();
   });
 
-  it('reserves future app shortcuts, prevents WebView defaults and announces pending phases', () => {
+  it('reserves app shortcuts, opens find and announces pending phases', async () => {
     render(<App />);
 
     const saveEvent = pressShortcut({ key: 's', ctrlKey: true });
@@ -308,19 +314,21 @@ describe('App shell', () => {
       '«Guardar» estará disponible en la Fase 3.',
     );
 
-    const findEvent = pressShortcut({ key: 'f', ctrlKey: true });
-    expect(findEvent.defaultPrevented).toBe(true);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '«Buscar…» estará disponible en la Fase 2.',
-    );
-
     const printEvent = pressShortcut({ key: 'p', ctrlKey: true });
     expect(printEvent.defaultPrevented).toBe(true);
     expect(screen.getByRole('status')).toHaveTextContent(
       '«Imprimir…» estará disponible en la Fase 3.',
     );
 
-    // Editor-scoped shortcuts are left for CodeMirror in Phase 2.
+    const findEvent = pressShortcut({ key: 'f', ctrlKey: true });
+    expect(findEvent.defaultPrevented).toBe(true);
+    expect(screen.getByRole('search', { name: 'Buscar y reemplazar' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Buscar' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '«Imprimir…» estará disponible en la Fase 3.',
+    );
+
+    // Editor-scoped shortcuts are left for CodeMirror.
     const undoEvent = pressShortcut({ key: 'z', ctrlKey: true });
     expect(undoEvent.defaultPrevented).toBe(false);
     expect(screen.getByRole('status')).toHaveTextContent(

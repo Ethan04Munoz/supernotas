@@ -19,7 +19,9 @@ async function createTabsWithShortcut(page: Page, count: number) {
   }
 }
 
-test('renders the Windows 11 style shell with tabs, menus and placeholder', async ({ page }) => {
+test('renders the Windows 11 style shell with tabs, menus, editor and status bar', async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
@@ -30,9 +32,13 @@ test('renders the Windows 11 style shell with tabs, menus and placeholder', asyn
 
   await expect(page).toHaveTitle('SuperNotas');
   await expect(tab(page, 'Sin título')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('active-tab-name')).toHaveText('Pestaña activa: Sin título');
-  await expect(page.getByRole('heading', { name: 'El editor llega en la Fase 2' })).toBeVisible();
   await expect(page.getByRole('tabpanel', { name: 'Sin título', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Editor de texto' })).toBeVisible();
+  await expect(page.getByTestId('status-position')).toHaveText('Ln 1, Col 1');
+  await expect(page.getByTestId('status-characters')).toHaveText('0 caracteres');
+  await expect(page.getByTestId('status-zoom')).toHaveText('100 %');
+  await expect(page.getByText('UTF-8', { exact: true })).toBeVisible();
+  await expect(page.getByText('CRLF', { exact: true })).toBeVisible();
 
   await expect(page.getByRole('menubar', { name: 'Menú principal' })).toBeVisible();
   for (const label of ['Archivo', 'Editar', 'Ver']) {
@@ -60,7 +66,7 @@ test('creates, cycles and closes tabs with buttons and shortcuts', async ({ page
   await page.keyboard.press('Control+t');
   await expect(page.getByRole('tab')).toHaveCount(4);
   await expect(activeTab(page)).toHaveText('Sin título 4');
-  await expect(page.getByTestId('active-tab-name')).toHaveText('Pestaña activa: Sin título 4');
+  await expect(page.getByRole('tabpanel', { name: 'Sin título 4', exact: true })).toBeVisible();
 
   await page.keyboard.press('Control+Shift+Tab');
   await expect(activeTab(page)).toHaveText('Sin título 3');
@@ -204,13 +210,14 @@ test('navigates menus with the keyboard and mouse', async ({ page }) => {
 
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menu', { name: 'Editar' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Deshacer' })).toBeFocused();
 
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menu', { name: 'Ver' })).toBeVisible();
   await expect(page.getByRole('menuitemradio', { name: 'Tema del sistema' })).toBeFocused();
 
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Tema oscuro' })).toBeFocused();
 
   await page.keyboard.press('Enter');
@@ -221,6 +228,10 @@ test('navigates menus with the keyboard and mouse', async ({ page }) => {
   await expect(ver).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitemradio', { name: 'Tema oscuro' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(page.getByRole('menuitemradio', { name: 'Ajuste de línea' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
@@ -242,7 +253,9 @@ test('navigates menus with the keyboard and mouse', async ({ page }) => {
   await expect(activeTab(page)).toHaveText('Sin título');
 });
 
-test('reserves app shortcuts and reports pending phases in a toast', async ({ page }) => {
+test('reserves app shortcuts, opens find and reports pending phases in a toast', async ({
+  page,
+}) => {
   await page.goto('/');
 
   await page.evaluate(() => {
@@ -263,8 +276,13 @@ test('reserves app shortcuts and reports pending phases in a toast', async ({ pa
 
   await page.keyboard.press('Control+f');
   await expect(page.locator('html')).toHaveAttribute('data-last-key-prevented', 'true');
-  await expect(page.getByRole('status')).toHaveText('«Buscar…» estará disponible en la Fase 2.');
+  const search = page.getByRole('search', { name: 'Buscar y reemplazar' });
+  await expect(search).toBeVisible();
+  await expect(search.getByRole('textbox', { name: 'Buscar' })).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('«Guardar» estará disponible en la Fase 3.');
 
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
   await page.getByRole('status').waitFor({ state: 'detached', timeout: 5000 });
 
   // Editor-scoped shortcuts are not captured by the application shell.

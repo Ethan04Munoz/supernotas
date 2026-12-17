@@ -31,7 +31,10 @@ export type CommandId =
   | 'view.theme.dark'
   | 'view.wordWrap'
   | 'view.lineNumbers'
-  | 'view.statusBar';
+  | 'view.statusBar'
+  | 'view.zoomIn'
+  | 'view.zoomOut'
+  | 'view.zoomReset';
 
 export type CommandScope = 'app' | 'editor';
 
@@ -296,6 +299,7 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     scope: 'app',
     shortcuts: [],
     phase: 2,
+    checkable: true,
   },
   'view.lineNumbers': {
     id: 'view.lineNumbers',
@@ -303,12 +307,35 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     scope: 'app',
     shortcuts: [],
     phase: 2,
+    checkable: true,
   },
   'view.statusBar': {
     id: 'view.statusBar',
     label: 'Barra de estado',
     scope: 'app',
     shortcuts: [],
+    phase: 2,
+    checkable: true,
+  },
+  'view.zoomIn': {
+    id: 'view.zoomIn',
+    label: 'Acercar',
+    scope: 'app',
+    shortcuts: shortcuts('Ctrl+='),
+    phase: 2,
+  },
+  'view.zoomOut': {
+    id: 'view.zoomOut',
+    label: 'Alejar',
+    scope: 'app',
+    shortcuts: shortcuts('Ctrl+-'),
+    phase: 2,
+  },
+  'view.zoomReset': {
+    id: 'view.zoomReset',
+    label: 'Restablecer zoom',
+    scope: 'app',
+    shortcuts: shortcuts('Ctrl+0'),
     phase: 2,
   },
 };

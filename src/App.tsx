@@ -3,30 +3,54 @@ import { COMMANDS, type CommandId, type ResolvedCommand } from './app/commands';
 import { MenuBar } from './components/MenuBar';
 import { ResizeHandles } from './components/ResizeHandles';
 import { SettingsDialog } from './components/SettingsDialog';
+import { StatusBar } from './components/StatusBar';
 import { TitleBar } from './components/TitleBar';
 import { Toast } from './components/Toast';
-import { SuperNotasIcon } from './components/icons';
+import type { EditorMenuCommand } from './components/EditorContextMenu';
+import { EditorPane, type EditorPaneHandle, type EditorSettings } from './editor/EditorPane';
+import {
+  clampZoom,
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_ZOOM,
+  FALLBACK_FONTS,
+  ZOOM_STEP,
+} from './editor/fonts';
+import { EMPTY_EDITOR_STATUS, type EditorStatus } from './editor/status';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useMaximizedWindow } from './hooks/useMaximizedWindow';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import {
   closeWindow,
+  listSystemFonts,
   minimizeWindow,
   toggleMaximizeWindow,
   type ThemePreference,
 } from './lib/platform';
 import { createInitialTabsState, getActiveTab, tabsReducer } from './state/tabs';
 
-const PHASE_ONE_COMMANDS = new Set<CommandId>(
+const AVAILABLE_COMMANDS = new Set<CommandId>(
   Object.values(COMMANDS)
-    .filter((command) => command.phase === 1)
+    .filter((command) => command.phase <= 2)
     .map((command) => command.id),
 );
 
-const THEME_COMMAND_BY_PREFERENCE: Record<ThemePreference, CommandId> = {
-  system: 'view.theme.system',
-  light: 'view.theme.light',
-  dark: 'view.theme.dark',
+const EDITOR_COMMANDS: Partial<Record<CommandId, EditorMenuCommand>> = {
+  'edit.undo': 'undo',
+  'edit.redo': 'redo',
+  'edit.cut': 'cut',
+  'edit.copy': 'copy',
+  'edit.paste': 'paste',
+  'edit.delete': 'delete',
+  'edit.selectAll': 'selectAll',
+};
+
+const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
+  wordWrap: true,
+  lineNumbers: false,
+  statusBar: true,
+  fontFamily: DEFAULT_FONT_FAMILY,
+  fontSize: DEFAULT_FONT_SIZE,
 };
 
 const TOAST_DURATION_MS = 2600;
@@ -36,8 +60,13 @@ export default function App() {
   const [theme, setTheme] = useState<ThemePreference>('system');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
+  const [tabZoom, setTabZoom] = useState<Record<string, number>>({});
+  const [status, setStatus] = useState<EditorStatus>(EMPTY_EDITOR_STATUS);
+  const [fonts, setFonts] = useState<string[]>(FALLBACK_FONTS);
 
   const toastCounterRef = useRef(0);
+  const editorRef = useRef<EditorPaneHandle>(null);
   const resolvedTheme = useResolvedTheme(theme);
   const maximized = useMaximizedWindow();
 
@@ -55,13 +84,58 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    void listSystemFonts()
+      .then((list) => {
+        if (!cancelled && list.length > 0) setFonts(list);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const showToast = useCallback((message: string) => {
     toastCounterRef.current += 1;
     setToast({ id: toastCounterRef.current, message });
   }, []);
 
+  const activeTab = getActiveTab(tabsState);
+  const activeZoom = tabZoom[activeTab.id] ?? DEFAULT_ZOOM;
+
+  const changeZoom = useCallback(
+    (delta: number) => {
+      setTabZoom((current) => ({
+        ...current,
+        [activeTab.id]: clampZoom((current[activeTab.id] ?? DEFAULT_ZOOM) + delta),
+      }));
+    },
+    [activeTab.id],
+  );
+
+  const resetZoom = useCallback(() => {
+    setTabZoom((current) => ({ ...current, [activeTab.id]: DEFAULT_ZOOM }));
+  }, [activeTab.id]);
+
+  const handleDirtyChange = useCallback((tabId: string, dirty: boolean) => {
+    dispatch({ type: 'set-tab-dirty', tabId, dirty });
+  }, []);
+
+  const handleStatusChange = useCallback((nextStatus: EditorStatus) => {
+    setStatus(nextStatus);
+  }, []);
+
   const executeCommand = useCallback(
     (commandId: CommandId) => {
+      const editorCommand = EDITOR_COMMANDS[commandId];
+      if (editorCommand) {
+        editorRef.current?.exec(editorCommand);
+        return;
+      }
+
       switch (commandId) {
         case 'tab.new':
           dispatch({ type: 'new-tab' });
@@ -117,13 +191,43 @@ export default function App() {
         case 'view.theme.dark':
           setTheme('dark');
           break;
+        case 'edit.find':
+          editorRef.current?.openFind('find');
+          break;
+        case 'edit.replace':
+          editorRef.current?.openFind('replace');
+          break;
+        case 'edit.findNext':
+          editorRef.current?.findNext();
+          break;
+        case 'edit.findPrevious':
+          editorRef.current?.findPrevious();
+          break;
+        case 'view.wordWrap':
+          setEditorSettings((current) => ({ ...current, wordWrap: !current.wordWrap }));
+          break;
+        case 'view.lineNumbers':
+          setEditorSettings((current) => ({ ...current, lineNumbers: !current.lineNumbers }));
+          break;
+        case 'view.statusBar':
+          setEditorSettings((current) => ({ ...current, statusBar: !current.statusBar }));
+          break;
+        case 'view.zoomIn':
+          changeZoom(ZOOM_STEP);
+          break;
+        case 'view.zoomOut':
+          changeZoom(-ZOOM_STEP);
+          break;
+        case 'view.zoomReset':
+          resetZoom();
+          break;
         default: {
           const definition = COMMANDS[commandId];
           showToast(`«${definition.label}» estará disponible en la Fase ${definition.phase}.`);
         }
       }
     },
-    [showToast],
+    [changeZoom, resetZoom, showToast],
   );
 
   const commands = useMemo(() => {
@@ -131,22 +235,41 @@ export default function App() {
       const definition = COMMANDS[id];
       const resolved: ResolvedCommand = {
         ...definition,
-        enabled: PHASE_ONE_COMMANDS.has(id),
+        enabled: AVAILABLE_COMMANDS.has(id),
       };
 
       if (definition.checkable) {
-        resolved.checked = id === THEME_COMMAND_BY_PREFERENCE[theme];
+        switch (id) {
+          case 'view.theme.system':
+            resolved.checked = theme === 'system';
+            break;
+          case 'view.theme.light':
+            resolved.checked = theme === 'light';
+            break;
+          case 'view.theme.dark':
+            resolved.checked = theme === 'dark';
+            break;
+          case 'view.wordWrap':
+            resolved.checked = editorSettings.wordWrap;
+            break;
+          case 'view.lineNumbers':
+            resolved.checked = editorSettings.lineNumbers;
+            break;
+          case 'view.statusBar':
+            resolved.checked = editorSettings.statusBar;
+            break;
+          default:
+            break;
+        }
       }
 
       return [id, resolved] as const;
     });
 
     return Object.fromEntries(entries) as Record<CommandId, ResolvedCommand>;
-  }, [theme]);
+  }, [editorSettings.lineNumbers, editorSettings.statusBar, editorSettings.wordWrap, theme]);
 
   useAppShortcuts(commands, executeCommand, settingsOpen);
-
-  const activeTab = getActiveTab(tabsState);
 
   const handleNewTab = useCallback(() => dispatch({ type: 'new-tab' }), []);
   const handleActivateTab = useCallback(
@@ -199,23 +322,34 @@ export default function App() {
           role="tabpanel"
           tabIndex={-1}
         >
-          <div className="editor-placeholder">
-            <SuperNotasIcon size={44} />
-            <p className="placeholder-eyebrow">Fase 1 · Shell</p>
-            <h1>El editor llega en la Fase 2</h1>
-            <p className="placeholder-copy">
-              Las pestañas, los menús, los atajos y el tema ya están operativos. El editor de texto
-              plano, los archivos y la sesión se añadirán en las próximas fases.
-            </p>
-            <p className="placeholder-active" data-testid="active-tab-name">
-              Pestaña activa: <strong>{activeTab.title}</strong>
-            </p>
-          </div>
+          <EditorPane
+            activeTabId={tabsState.activeTabId}
+            dark={resolvedTheme === 'dark'}
+            onDirtyChange={handleDirtyChange}
+            onStatusChange={handleStatusChange}
+            ref={editorRef}
+            settings={editorSettings}
+            tabs={tabsState.tabs}
+            zoom={activeZoom}
+          />
         </section>
       </main>
 
+      {editorSettings.statusBar ? (
+        <StatusBar encoding="UTF-8" lineEnding="CRLF" status={status} zoom={activeZoom} />
+      ) : null}
+
       {settingsOpen ? (
         <SettingsDialog
+          fontFamily={editorSettings.fontFamily}
+          fonts={fonts}
+          fontSize={editorSettings.fontSize}
+          onChangeFontFamily={(fontFamily) =>
+            setEditorSettings((current) => ({ ...current, fontFamily }))
+          }
+          onChangeFontSize={(fontSize) =>
+            setEditorSettings((current) => ({ ...current, fontSize }))
+          }
           onChangeTheme={setTheme}
           onClose={() => setSettingsOpen(false)}
           theme={theme}

@@ -1,3 +1,5 @@
+import { FALLBACK_FONTS } from '../editor/fonts';
+
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 export type ResizeDirection =
@@ -117,4 +119,38 @@ export async function onFileDrop(handlers: FileDropHandlers): Promise<Unlisten> 
       handlers.onDrop(payload.paths);
     }
   });
+}
+
+export async function readClipboardText(): Promise<string> {
+  if (isTauriRuntime()) {
+    const { readText } = await import('@tauri-apps/plugin-clipboard-manager');
+    return readText();
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+    return navigator.clipboard.readText();
+  }
+
+  return '';
+}
+
+export async function writeClipboardText(text: string): Promise<void> {
+  if (isTauriRuntime()) {
+    const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
+    await writeText(text);
+    return;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  throw new Error('El portapapeles no está disponible en este entorno.');
+}
+
+export async function listSystemFonts(): Promise<string[]> {
+  if (!isTauriRuntime()) return FALLBACK_FONTS;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string[]>('list_system_fonts');
 }

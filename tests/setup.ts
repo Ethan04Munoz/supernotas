@@ -43,3 +43,30 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     })),
   });
 }
+
+// jsdom does not implement layout APIs used by CodeMirror's measurement code.
+if (typeof Range !== 'undefined' && typeof Range.prototype.getClientRects !== 'function') {
+  const emptyRect = {
+    bottom: 0,
+    height: 0,
+    left: 0,
+    right: 0,
+    top: 0,
+    width: 0,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+
+  Range.prototype.getClientRects = () =>
+    ({
+      length: 0,
+      item: () => null,
+      [Symbol.iterator]: function* () {},
+    }) as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => emptyRect;
+}
+
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => undefined;
+}

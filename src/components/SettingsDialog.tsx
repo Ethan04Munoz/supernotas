@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { clampFontSize, FONT_SIZE_MAX, FONT_SIZE_MIN } from '../editor/fonts';
 import type { ThemePreference } from '../lib/platform';
 import { CloseIcon, MonitorIcon, MoonIcon, SunIcon } from './icons';
 
@@ -15,6 +16,11 @@ const THEME_OPTIONS = [
 interface SettingsDialogProps {
   theme: ThemePreference;
   onChangeTheme: (theme: ThemePreference) => void;
+  fontFamily: string;
+  fontSize: number;
+  fonts: string[];
+  onChangeFontFamily: (font: string) => void;
+  onChangeFontSize: (size: number) => void;
   onClose: () => void;
 }
 
@@ -27,9 +33,21 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-export function SettingsDialog({ theme, onChangeTheme, onClose }: SettingsDialogProps) {
+export function SettingsDialog({
+  theme,
+  onChangeTheme,
+  fontFamily,
+  fontSize,
+  fonts,
+  onChangeFontFamily,
+  onChangeFontSize,
+  onClose,
+}: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const fontOptions = Array.from(new Set([fontFamily, ...fonts])).sort((a, b) =>
+    a.localeCompare(b, 'es', { sensitivity: 'base' }),
+  );
 
   useEffect(() => {
     previousFocusRef.current =
@@ -140,8 +158,50 @@ export function SettingsDialog({ theme, onChangeTheme, onClose }: SettingsDialog
             </div>
           </section>
 
+          <section aria-labelledby="settings-editor-title" className="settings-section">
+            <h3 id="settings-editor-title">Editor</h3>
+            <div className="settings-card settings-fields">
+              <div className="settings-field">
+                <label htmlFor="settings-font-family">Fuente</label>
+                <select
+                  id="settings-font-family"
+                  onChange={(event) => onChangeFontFamily(event.target.value)}
+                  value={fontFamily}
+                >
+                  {fontOptions.map((font) => (
+                    <option key={font} value={font}>
+                      {font}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="settings-field">
+                <label htmlFor="settings-font-size">Tamaño</label>
+                <input
+                  id="settings-font-size"
+                  max={FONT_SIZE_MAX}
+                  min={FONT_SIZE_MIN}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (event.target.value !== '' && Number.isFinite(value)) {
+                      onChangeFontSize(clampFontSize(value));
+                    }
+                  }}
+                  step={1}
+                  type="number"
+                  value={fontSize}
+                />
+              </div>
+
+              <p className="settings-description settings-fields-note">
+                El zoom se ajusta por pestaña con Ctrl+=, Ctrl+- y Ctrl+0.
+              </p>
+            </div>
+          </section>
+
           <p className="settings-note">
-            Los ajustes de inicio, fuente y editor se añadirán en las siguientes fases.
+            La sesión, la codificación y el fin de línea se añadirán en las siguientes fases.
           </p>
         </div>
 
