@@ -6,11 +6,11 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 0 — Fundaciones y validación técnica.**
+**Fase 1 — Shell visual, pestañas y menús.**
 
-El repositorio contiene el esqueleto Tauri 2 + React + TypeScript + Vite, la configuración de calidad y pruebas, y una aplicación de validación que comprueba los cinco riesgos técnicos: barra de título personalizada, diálogos nativos, arrastrar y soltar, instancia única e impresión desde WebView2.
+La ventana ya integra la barra de título con pestañas, los menús Archivo, Editar y Ver, el modal de Ajustes con tema claro, oscuro o del sistema, el catálogo central de comandos y atajos y el estado de pestañas con sus pruebas. El panel central muestra todavía un marcador hasta que llegue el editor en la Fase 2.
 
-La Fase 0 se cierra con **tres comprobaciones interactivas pendientes** (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada. El detalle está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md).
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md) y [`docs/phase-1-verification.md`](./docs/phase-1-verification.md).
 
 ## Tecnologías
 
@@ -71,8 +71,11 @@ La primera compilación de Rust tarda varios minutos; las siguientes son increme
 ```text
 supernotas/
   src/                    Frontend React
-    components/           Iconos y componentes de interfaz
+    app/                  Catálogo de comandos, definición de menús y atajos
+    components/           Barra de título, pestañas, menús, diálogos e iconos
+    hooks/                Tema resuelto, estado de ventana y atajos de la app
     lib/                  Puente con APIs de Tauri y utilidades
+    state/                Estado de pestañas
     styles/               Tokens visuales y estilos globales
   tests/
     unit/                 Pruebas unitarias del frontend
@@ -91,3 +94,4 @@ supernotas/
 
 - [`PLAN.md`](./PLAN.md): alcance, arquitectura, comportamiento y fases.
 - [`docs/phase-0-verification.md`](./docs/phase-0-verification.md): entorno, resultados de los spikes y decisiones tomadas.
+- [`docs/phase-1-verification.md`](./docs/phase-1-verification.md): shell, pestañas, menús, atajos y comprobaciones de la Fase 1.

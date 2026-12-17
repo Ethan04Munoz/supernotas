@@ -84,6 +84,31 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
+export function PlusIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M8 3v10M3 8h10" />
+    </SvgIcon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M3 8.4l3.1 3.1L13 4.8" />
+    </SvgIcon>
+  );
+}
+
+export function SettingsIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <circle cx="8" cy="8" r="2.3" />
+      <path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" />
+    </SvgIcon>
+  );
+}
+
 export function WindowIcon(props: IconProps) {
   return (
     <SvgIcon {...props}>
