@@ -1,13 +1,37 @@
+import {
+  DEFAULT_ENCODING,
+  DEFAULT_LINE_ENDING,
+  type LineEnding,
+  type TextEncoding,
+} from '../files/encodings';
+
 export interface Tab {
   id: string;
   title: string;
   dirty: boolean;
+  path: string | null;
+  encoding: TextEncoding;
+  lineEnding: LineEnding;
+  savedEncoding: TextEncoding;
+  savedLineEnding: LineEnding;
+  contentDirty: boolean;
+  /** LF-normalized text loaded from disk, consumed by the editor on loadRevision changes. */
+  documentText: string;
+  loadRevision: number;
 }
 
 export interface TabsState {
   tabs: Tab[];
   activeTabId: string;
   nextTabNumber: number;
+}
+
+export interface OpenDocumentPayload {
+  path: string;
+  title: string;
+  encoding: TextEncoding;
+  lineEnding: LineEnding;
+  text: string;
 }
 
 export type TabsAction =
@@ -20,10 +44,35 @@ export type TabsAction =
   | { type: 'select-tab'; index: number }
   | { type: 'select-last-tab' }
   | { type: 'move-tab'; tabId: string; insertionIndex: number }
-  | { type: 'set-tab-dirty'; tabId: string; dirty: boolean };
+  | { type: 'set-tab-dirty'; tabId: string; dirty: boolean }
+  | { type: 'open-document'; tabId?: string | null; document: OpenDocumentPayload }
+  | { type: 'set-tab-encoding'; tabId: string; encoding: TextEncoding }
+  | { type: 'set-tab-line-ending'; tabId: string; lineEnding: LineEnding }
+  | {
+      type: 'mark-tab-saved';
+      tabId: string;
+      path: string;
+      title: string;
+      encoding: TextEncoding;
+      lineEnding: LineEnding;
+      contentDirty: boolean;
+    };
 
 export function untitledTitle(number: number): string {
   return number === 1 ? 'Sin título' : `Sin título ${number}`;
+}
+
+export function computeTabDirty(
+  tab: Pick<Tab, 'contentDirty' | 'encoding' | 'lineEnding' | 'savedEncoding' | 'savedLineEnding'>,
+): boolean {
+  return (
+    tab.contentDirty || tab.encoding !== tab.savedEncoding || tab.lineEnding !== tab.savedLineEnding
+  );
+}
+
+function normalizeTab(tab: Tab): Tab {
+  const dirty = computeTabDirty(tab);
+  return tab.dirty === dirty ? tab : { ...tab, dirty };
 }
 
 function createUntitledTab(number: number): Tab {
@@ -31,6 +80,14 @@ function createUntitledTab(number: number): Tab {
     id: `tab-${number}`,
     title: untitledTitle(number),
     dirty: false,
+    path: null,
+    encoding: DEFAULT_ENCODING,
+    lineEnding: DEFAULT_LINE_ENDING,
+    savedEncoding: DEFAULT_ENCODING,
+    savedLineEnding: DEFAULT_LINE_ENDING,
+    contentDirty: false,
+    documentText: '',
+    loadRevision: 0,
   };
 }
 
@@ -117,6 +174,51 @@ function moveTab(tabs: Tab[], tabId: string, insertionIndex: number): Tab[] {
   return reordered;
 }
 
+function loadedTab(tab: Tab, document: OpenDocumentPayload): Tab {
+  return {
+    ...tab,
+    title: document.title,
+    path: document.path,
+    encoding: document.encoding,
+    lineEnding: document.lineEnding,
+    savedEncoding: document.encoding,
+    savedLineEnding: document.lineEnding,
+    contentDirty: false,
+    dirty: false,
+    documentText: document.text,
+    loadRevision: tab.loadRevision + 1,
+  };
+}
+
+function openDocument(
+  state: TabsState,
+  tabId: string | null | undefined,
+  document: OpenDocumentPayload,
+): TabsState {
+  if (tabId) {
+    const existing = state.tabs.find((tab) => tab.id === tabId);
+    if (existing) {
+      const updated = loadedTab(existing, document);
+      return {
+        ...state,
+        tabs: state.tabs.map((tab) => (tab.id === tabId ? updated : tab)),
+        activeTabId: updated.id,
+      };
+    }
+  }
+
+  const number = state.nextTabNumber;
+  const created: Tab = {
+    ...loadedTab(createUntitledTab(number), document),
+    loadRevision: 1,
+  };
+  return {
+    tabs: [...state.tabs, created],
+    activeTabId: created.id,
+    nextTabNumber: number + 1,
+  };
+}
+
 export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
   switch (action.type) {
     case 'new-tab':
@@ -153,12 +255,62 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
 
     case 'set-tab-dirty': {
       const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
-      if (!tab || tab.dirty === action.dirty) return state;
+      if (!tab || tab.contentDirty === action.dirty) return state;
 
+      const updated = normalizeTab({ ...tab, contentDirty: action.dirty });
+      return {
+        ...state,
+        tabs: state.tabs.map((candidate) => (candidate.id === action.tabId ? updated : candidate)),
+      };
+    }
+
+    case 'open-document': {
+      const next = openDocument(state, action.tabId, action.document);
+      return next;
+    }
+
+    case 'set-tab-encoding': {
+      const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
+      if (!tab || tab.encoding === action.encoding) return state;
+
+      const updated = normalizeTab({ ...tab, encoding: action.encoding });
+      return {
+        ...state,
+        tabs: state.tabs.map((candidate) => (candidate.id === action.tabId ? updated : candidate)),
+      };
+    }
+
+    case 'set-tab-line-ending': {
+      const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
+      if (!tab || tab.lineEnding === action.lineEnding) return state;
+
+      const updated = normalizeTab({ ...tab, lineEnding: action.lineEnding });
+      return {
+        ...state,
+        tabs: state.tabs.map((candidate) => (candidate.id === action.tabId ? updated : candidate)),
+      };
+    }
+
+    case 'mark-tab-saved': {
+      const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
+      if (!tab) return state;
+
+      const updated: Tab = {
+        ...tab,
+        path: action.path,
+        title: action.title,
+        encoding: action.encoding,
+        lineEnding: action.lineEnding,
+        savedEncoding: action.encoding,
+        savedLineEnding: action.lineEnding,
+        contentDirty: action.contentDirty,
+        dirty: false,
+      };
+      const normalized = normalizeTab(updated);
       return {
         ...state,
         tabs: state.tabs.map((candidate) =>
-          candidate.id === action.tabId ? { ...candidate, dirty: action.dirty } : candidate,
+          candidate.id === action.tabId ? normalized : candidate,
         ),
       };
     }

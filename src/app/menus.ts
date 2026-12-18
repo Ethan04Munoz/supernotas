@@ -2,7 +2,8 @@ import type { CommandId } from './commands';
 
 export type MenuId = 'file' | 'edit' | 'view';
 
-export type MenuEntry = { type: 'command'; commandId: CommandId } | { type: 'separator' };
+export type MenuEntry =
+  { type: 'command'; commandId: CommandId } | { type: 'separator' } | { type: 'recent-files' };
 
 export interface MenuDefinition {
   id: MenuId;
@@ -27,6 +28,7 @@ export const MENUS: MenuDefinition[] = [
       separator,
       command('file.print'),
       separator,
+      { type: 'recent-files' },
       command('app.exit'),
     ],
   },

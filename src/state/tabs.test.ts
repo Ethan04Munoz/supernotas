@@ -23,7 +23,21 @@ describe('tabs reducer', () => {
   it('starts with a single untitled tab', () => {
     const state = createInitialTabsState();
 
-    expect(state.tabs).toEqual([{ id: 'tab-1', title: 'Sin título', dirty: false }]);
+    expect(state.tabs).toEqual([
+      {
+        id: 'tab-1',
+        title: 'Sin título',
+        dirty: false,
+        path: null,
+        encoding: 'utf-8',
+        lineEnding: 'crlf',
+        savedEncoding: 'utf-8',
+        savedLineEnding: 'crlf',
+        contentDirty: false,
+        documentText: '',
+        loadRevision: 0,
+      },
+    ]);
     expect(state.activeTabId).toBe('tab-1');
     expect(state.nextTabNumber).toBe(2);
     expect(getActiveTab(state).title).toBe('Sin título');
@@ -76,7 +90,17 @@ describe('tabs reducer', () => {
   it('creates a fresh untitled tab when the last one is closed', () => {
     const state = tabsReducer(createInitialTabsState(), { type: 'close-active-tab' });
 
-    expect(state.tabs).toEqual([{ id: 'tab-2', title: 'Sin título 2', dirty: false }]);
+    expect(state.tabs).toMatchObject([
+      {
+        id: 'tab-2',
+        title: 'Sin título 2',
+        dirty: false,
+        path: null,
+        encoding: 'utf-8',
+        lineEnding: 'crlf',
+      },
+    ]);
+    expect(state.tabs).toHaveLength(1);
     expect(state.activeTabId).toBe('tab-2');
     expect(state.nextTabNumber).toBe(3);
   });
@@ -170,5 +194,126 @@ describe('tabs reducer', () => {
 
     const cleared = tabsReducer(marked, { type: 'set-tab-dirty', tabId: 'tab-1', dirty: false });
     expect(cleared.tabs[0].dirty).toBe(false);
+  });
+
+  it('opens a document into a reusable blank tab or creates a new tab', () => {
+    const document = {
+      path: 'C:\\notas\\Nota.txt',
+      title: 'Nota.txt',
+      encoding: 'utf-16le' as const,
+      lineEnding: 'lf' as const,
+      text: 'uno\ndos',
+    };
+    const initial = createInitialTabsState();
+    const reused = tabsReducer(initial, {
+      type: 'open-document',
+      tabId: 'tab-1',
+      document,
+    });
+
+    expect(reused.tabs).toHaveLength(1);
+    expect(reused.activeTabId).toBe('tab-1');
+    expect(reused.tabs[0]).toMatchObject({
+      title: 'Nota.txt',
+      path: 'C:\\notas\\Nota.txt',
+      dirty: false,
+      contentDirty: false,
+      encoding: 'utf-16le',
+      lineEnding: 'lf',
+      savedEncoding: 'utf-16le',
+      savedLineEnding: 'lf',
+      documentText: 'uno\ndos',
+      loadRevision: 1,
+    });
+
+    const secondDocument = { ...document, path: 'C:\\notas\\Otra.txt', title: 'Otra.txt' };
+    const added = tabsReducer(reused, { type: 'open-document', document: secondDocument });
+    expect(titles(added)).toEqual(['Nota.txt', 'Otra.txt']);
+    expect(added.activeTabId).toBe('tab-2');
+    expect(added.nextTabNumber).toBe(3);
+    expect(added.tabs[1].loadRevision).toBe(1);
+  });
+
+  it('marks metadata changes as modifications and clears them when saved', () => {
+    const base = tabsReducer(createInitialTabsState(), {
+      type: 'open-document',
+      tabId: 'tab-1',
+      document: {
+        path: 'C:\\notas\\Nota.txt',
+        title: 'Nota.txt',
+        encoding: 'utf-8',
+        lineEnding: 'crlf',
+        text: 'hola',
+      },
+    });
+
+    const changedEncoding = tabsReducer(base, {
+      type: 'set-tab-encoding',
+      tabId: 'tab-1',
+      encoding: 'utf-16be',
+    });
+    expect(changedEncoding.tabs[0].encoding).toBe('utf-16be');
+    expect(changedEncoding.tabs[0].dirty).toBe(true);
+
+    const sameBack = tabsReducer(changedEncoding, {
+      type: 'set-tab-encoding',
+      tabId: 'tab-1',
+      encoding: 'utf-8',
+    });
+    expect(sameBack.tabs[0].dirty).toBe(false);
+
+    const changedEnding = tabsReducer(sameBack, {
+      type: 'set-tab-line-ending',
+      tabId: 'tab-1',
+      lineEnding: 'cr',
+    });
+    expect(changedEnding.tabs[0].dirty).toBe(true);
+
+    const withContentDirty = tabsReducer(changedEnding, {
+      type: 'set-tab-dirty',
+      tabId: 'tab-1',
+      dirty: true,
+    });
+    const saved = tabsReducer(withContentDirty, {
+      type: 'mark-tab-saved',
+      tabId: 'tab-1',
+      path: 'C:\\notas\\Renombrada.txt',
+      title: 'Renombrada.txt',
+      encoding: 'windows-1252',
+      lineEnding: 'lf',
+      contentDirty: false,
+    });
+
+    expect(saved.tabs[0]).toMatchObject({
+      title: 'Renombrada.txt',
+      path: 'C:\\notas\\Renombrada.txt',
+      encoding: 'windows-1252',
+      lineEnding: 'lf',
+      savedEncoding: 'windows-1252',
+      savedLineEnding: 'lf',
+      contentDirty: false,
+      dirty: false,
+    });
+
+    const keptDirtyContent = tabsReducer(saved, {
+      type: 'mark-tab-saved',
+      tabId: 'tab-1',
+      path: 'C:\\notas\\Renombrada.txt',
+      title: 'Renombrada.txt',
+      encoding: 'windows-1252',
+      lineEnding: 'lf',
+      contentDirty: true,
+    });
+    expect(keptDirtyContent.tabs[0].dirty).toBe(true);
+
+    const ignored = tabsReducer(saved, {
+      type: 'set-tab-encoding',
+      tabId: 'missing',
+      encoding: 'utf-8',
+    });
+    expect(ignored).toBe(saved);
+    expect(
+      tabsReducer(saved, { type: 'set-tab-encoding', tabId: 'tab-1', encoding: 'windows-1252' }),
+    ).toBe(saved);
   });
 });

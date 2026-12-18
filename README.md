@@ -6,13 +6,13 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 2 — Editor y edición.**
+**Fase 3 — Archivos y documentos.**
 
-El panel central ya es un editor CodeMirror 6 con un estado por pestaña que conserva documento, cursor, selección e historial de deshacer/rehacer. Incluye ajuste de línea, números de línea opcionales, zoom independiente por pestaña, búsqueda y reemplazo con mayúsculas, palabra completa, envoltura, contador y reemplazo global en un solo paso de deshacer, barra de estado, menú contextual, portapapeles del sistema, fuente configurable con listado de fuentes de Windows y atajos de edición (`Tab` literal, sin autoindentación ni autocierre).
+SuperNotas ya abre, edita, guarda e imprime archivos reales. El backend Rust detecta y convierte UTF-8, UTF-8 con BOM, UTF-16 LE/BE y ANSI (Windows-1252), conserva los saltos de línea CRLF, LF y CR, rechaza binarios y archivos de más de 10 MB con avisos claros y escribe de forma atómica. Abrir, Guardar y Guardar como usan diálogos nativos (con `.txt` por defecto), detectan archivos ya abiertos, bloquean Guardar como sobre otra pestaña y solo escriben en disco cuando el usuario lo pide. La barra de estado permite cambiar codificación y fin de línea, avisa si ANSI pierde caracteres y ofrece guardar en UTF-8. Incluye archivos recientes persistentes (15), arrastrar y soltar, instancia única con argumentos e impresión de texto plano con la fuente configurada.
 
-La codificación y el fin de línea de la barra de estado son todavía informativos; abrir, guardar, imprimir y la persistencia de sesión llegarán en las fases siguientes.
+La sesión persistente, el cierre sin diálogos y la vista previa de Markdown llegarán en las fases siguientes; hasta entonces, cerrar la última pestaña sigue creando una pestaña nueva.
 
-Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar real desde el Explorador y diálogo de impresión), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md) y [`docs/phase-2-verification.md`](./docs/phase-2-verification.md).
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md) y [`docs/phase-3-verification.md`](./docs/phase-3-verification.md).
 
 ## Tecnologías
 
@@ -76,6 +76,7 @@ supernotas/
     app/                  Catálogo de comandos, definición de menús y atajos
     components/           Barra de título, pestañas, menús, diálogos, búsqueda e iconos
     editor/               CodeMirror 6, búsqueda/reemplazo, portapapeles y estado del editor
+    files/                Codificaciones, rutas, recientes y errores de archivo
     hooks/                Tema resuelto, estado de ventana y atajos de la app
     lib/                  Puente con APIs de Tauri y utilidades
     state/                Estado de pestañas
@@ -85,7 +86,7 @@ supernotas/
     e2e/                  Pruebas Playwright
     setup.ts              Configuración de Vitest y Testing Library
   src-tauri/              Aplicación Tauri
-    src/                  Backend Rust (comandos, instancia única, impresión)
+    src/                  Backend Rust (archivos y códecs, comandos, instancia única, impresión)
     capabilities/         Permisos de ventana y plugins
     icons/                Iconos de la aplicación
     tauri.conf.json       Configuración de ventana, CSP y empaquetado
@@ -99,3 +100,4 @@ supernotas/
 - [`docs/phase-0-verification.md`](./docs/phase-0-verification.md): entorno, resultados de los spikes y decisiones tomadas.
 - [`docs/phase-1-verification.md`](./docs/phase-1-verification.md): shell, pestañas, menús, atajos y comprobaciones de la Fase 1.
 - [`docs/phase-2-verification.md`](./docs/phase-2-verification.md): editor, búsqueda y reemplazo, portapapeles, ajustes y comprobaciones de la Fase 2.
+- [`docs/phase-3-verification.md`](./docs/phase-3-verification.md): archivos, codificaciones, recientes, arrastrar y soltar, impresión y comprobaciones de la Fase 3.

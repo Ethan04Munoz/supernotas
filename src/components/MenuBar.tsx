@@ -2,11 +2,15 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { CommandId, ResolvedCommand } from '../app/commands';
 import { MENUS, type MenuId } from '../app/menus';
 import { formatAriaShortcut, formatShortcut } from '../app/shortcuts';
+import { fileTitleFromPath } from '../files/paths';
 import { CheckIcon, SettingsIcon } from './icons';
 
 interface MenuBarProps {
   commands: Readonly<Record<CommandId, ResolvedCommand>>;
   onCommand: (commandId: CommandId) => void;
+  recentFiles: readonly string[];
+  onOpenRecent: (path: string) => void;
+  onClearRecent: () => void;
 }
 
 type PendingFocus = 'first' | 'last';
@@ -17,7 +21,13 @@ function getAdjacentMenu(menuId: MenuId, offset: 1 | -1): MenuId {
   return MENUS[nextIndex].id;
 }
 
-export function MenuBar({ commands, onCommand }: MenuBarProps) {
+export function MenuBar({
+  commands,
+  onCommand,
+  recentFiles,
+  onOpenRecent,
+  onClearRecent,
+}: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
   const menubarRef = useRef<HTMLDivElement>(null);
@@ -180,6 +190,16 @@ export function MenuBar({ commands, onCommand }: MenuBarProps) {
     onCommand(commandId);
   };
 
+  const handleRecentClick = (menuId: MenuId, path: string) => {
+    closeMenu(menuId);
+    onOpenRecent(path);
+  };
+
+  const handleClearRecentClick = (menuId: MenuId) => {
+    closeMenu(menuId);
+    onClearRecent();
+  };
+
   const handleSettingsClick = () => {
     pendingFocusRef.current = null;
     setOpenMenu(null);
@@ -226,15 +246,53 @@ export function MenuBar({ commands, onCommand }: MenuBarProps) {
                   ref={popupRef}
                   role="menu"
                 >
-                  {menu.entries.map((entry, index) => {
+                  {menu.entries.flatMap((entry, index) => {
                     if (entry.type === 'separator') {
-                      return (
+                      return [
                         <div
                           className="menu-separator"
                           key={`separator-${index}`}
                           role="separator"
-                        />
-                      );
+                        />,
+                      ];
+                    }
+
+                    if (entry.type === 'recent-files') {
+                      if (recentFiles.length === 0) return [];
+
+                      return [
+                        ...recentFiles.map((path) => (
+                          <button
+                            className="menu-item menu-item-recent"
+                            data-recent-path={path}
+                            key={`recent-${path}`}
+                            onClick={() => handleRecentClick(menu.id, path)}
+                            role="menuitem"
+                            tabIndex={-1}
+                            title={path}
+                            type="button"
+                          >
+                            <span aria-hidden="true" className="menu-item-mark" />
+                            <span className="menu-item-label">{fileTitleFromPath(path)}</span>
+                          </button>
+                        )),
+                        <button
+                          className="menu-item"
+                          key="recent-clear"
+                          onClick={() => handleClearRecentClick(menu.id)}
+                          role="menuitem"
+                          tabIndex={-1}
+                          type="button"
+                        >
+                          <span aria-hidden="true" className="menu-item-mark" />
+                          <span className="menu-item-label">Limpiar lista de recientes</span>
+                        </button>,
+                        <div
+                          className="menu-separator"
+                          key="separator-recent-end"
+                          role="separator"
+                        />,
+                      ];
                     }
 
                     const command = commands[entry.commandId];

@@ -201,7 +201,8 @@ export function SettingsDialog({
           </section>
 
           <p className="settings-note">
-            La sesión, la codificación y el fin de línea se añadirán en las siguientes fases.
+            La sesión y la persistencia de ajustes se añadirán en las siguientes fases. La
+            codificación y el fin de línea se cambian desde la barra de estado.
           </p>
         </div>
 

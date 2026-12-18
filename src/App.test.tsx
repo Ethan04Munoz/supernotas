@@ -180,8 +180,10 @@ describe('App shell', () => {
     expect(screen.getByRole('menu', { name: 'Archivo' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Nueva pestaña' })).toHaveFocus();
     expect(screen.getByRole('menuitem', { name: 'Nueva pestaña' })).toBeEnabled();
-    expect(screen.getByRole('menuitem', { name: 'Abrir…' })).toBeDisabled();
-    expect(screen.getByRole('menuitem', { name: 'Guardar' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Abrir…' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Guardar' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Guardar como…' })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: 'Imprimir…' })).toBeEnabled();
     expect(screen.getByRole('menuitem', { name: 'Salir' })).toBeEnabled();
 
     await user.click(screen.getByRole('menuitem', { name: 'Nueva pestaña' }));
@@ -305,45 +307,47 @@ describe('App shell', () => {
     expect(settingsButton).toHaveFocus();
   });
 
-  it('reserves app shortcuts, opens find and announces pending phases', async () => {
+  it('captures file shortcuts, opens find and leaves editor shortcuts to CodeMirror', async () => {
     render(<App />);
+
+    const openEvent = pressShortcut({ key: 'o', ctrlKey: true });
+    expect(openEvent.defaultPrevented).toBe(true);
 
     const saveEvent = pressShortcut({ key: 's', ctrlKey: true });
     expect(saveEvent.defaultPrevented).toBe(true);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '«Guardar» estará disponible en la Fase 3.',
-    );
 
     const printEvent = pressShortcut({ key: 'p', ctrlKey: true });
     expect(printEvent.defaultPrevented).toBe(true);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '«Imprimir…» estará disponible en la Fase 3.',
-    );
+
+    // Outside Tauri the native dialogs reject with a desktop-only notice.
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Esta función solo está disponible dentro de la aplicación de escritorio.',
+      );
+    });
 
     const findEvent = pressShortcut({ key: 'f', ctrlKey: true });
     expect(findEvent.defaultPrevented).toBe(true);
     expect(screen.getByRole('search', { name: 'Buscar y reemplazar' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Buscar' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '«Imprimir…» estará disponible en la Fase 3.',
-    );
 
     // Editor-scoped shortcuts are left for CodeMirror.
     const undoEvent = pressShortcut({ key: 'z', ctrlKey: true });
     expect(undoEvent.defaultPrevented).toBe(false);
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '«Imprimir…» estará disponible en la Fase 3.',
-    );
   });
 
-  it('dismisses pending-command toasts automatically', () => {
+  it('dismisses desktop-only notices automatically', async () => {
     vi.useFakeTimers();
     try {
       render(<App />);
 
-      pressShortcut({ key: 'o', ctrlKey: true });
+      await act(async () => {
+        pressShortcut({ key: 'o', ctrlKey: true });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       expect(screen.getByRole('status')).toHaveTextContent(
-        '«Abrir…» estará disponible en la Fase 3.',
+        'Esta función solo está disponible dentro de la aplicación de escritorio.',
       );
 
       act(() => {

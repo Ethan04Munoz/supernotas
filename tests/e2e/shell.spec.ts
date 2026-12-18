@@ -199,7 +199,9 @@ test('navigates menus with the keyboard and mouse', async ({ page }) => {
 
   await expect(page.getByRole('menu', { name: 'Archivo' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Nueva pestaña' })).toBeFocused();
-  await expect(page.getByRole('menuitem', { name: 'Abrir…' })).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: 'Abrir…' })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: 'Guardar', exact: true })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: 'Imprimir…' })).toBeEnabled();
   await expect(page.getByRole('menuitem', { name: 'Salir' })).toBeEnabled();
 
   await page.keyboard.press('End');
@@ -253,7 +255,7 @@ test('navigates menus with the keyboard and mouse', async ({ page }) => {
   await expect(activeTab(page)).toHaveText('Sin título');
 });
 
-test('reserves app shortcuts, opens find and reports pending phases in a toast', async ({
+test('captures file shortcuts, opens find and reports desktop-only commands in a toast', async ({
   page,
 }) => {
   await page.goto('/');
@@ -272,14 +274,15 @@ test('reserves app shortcuts, opens find and reports pending phases in a toast',
   await page.keyboard.press('Control+s');
   await expect(page.locator('html')).toHaveAttribute('data-last-key', 's');
   await expect(page.locator('html')).toHaveAttribute('data-last-key-prevented', 'true');
-  await expect(page.getByRole('status')).toHaveText('«Guardar» estará disponible en la Fase 3.');
+  await expect(page.getByRole('status')).toHaveText(
+    'Esta función solo está disponible dentro de la aplicación de escritorio.',
+  );
 
   await page.keyboard.press('Control+f');
   await expect(page.locator('html')).toHaveAttribute('data-last-key-prevented', 'true');
   const search = page.getByRole('search', { name: 'Buscar y reemplazar' });
   await expect(search).toBeVisible();
   await expect(search.getByRole('textbox', { name: 'Buscar' })).toBeFocused();
-  await expect(page.getByRole('status')).toHaveText('«Guardar» estará disponible en la Fase 3.');
 
   await page.keyboard.press('Escape');
   await expect(search).toHaveCount(0);

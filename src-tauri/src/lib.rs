@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
+use crate::files::{get_recent_files, read_document, set_recent_files, write_document};
+
+mod files;
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SecondInstancePayload {
@@ -121,7 +125,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             startup_files,
             print_main_window,
-            list_system_fonts
+            list_system_fonts,
+            read_document,
+            write_document,
+            get_recent_files,
+            set_recent_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotas");

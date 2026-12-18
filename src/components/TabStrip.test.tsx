@@ -5,10 +5,26 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../state/tabs';
 import { TabStrip } from './TabStrip';
 
+function makeTab(id: string, title: string, dirty = false, path: string | null = null): Tab {
+  return {
+    id,
+    title,
+    dirty,
+    path,
+    encoding: 'utf-8',
+    lineEnding: 'crlf',
+    savedEncoding: 'utf-8',
+    savedLineEnding: 'crlf',
+    contentDirty: false,
+    documentText: '',
+    loadRevision: 0,
+  };
+}
+
 const BASE_TABS: Tab[] = [
-  { id: 'tab-1', title: 'Sin título', dirty: false },
-  { id: 'tab-2', title: 'Sin título 2', dirty: false },
-  { id: 'tab-3', title: 'Sin título 3', dirty: false },
+  makeTab('tab-1', 'Sin título'),
+  makeTab('tab-2', 'Sin título 2'),
+  makeTab('tab-3', 'Sin título 3'),
 ];
 
 function fireAuxClick(element: Element, button: number) {
@@ -33,8 +49,8 @@ function renderStrip(overrides: Partial<ComponentProps<typeof TabStrip>> = {}) {
 describe('TabStrip', () => {
   it('exposes tab semantics and shows the modified indicator', () => {
     const tabs: Tab[] = [
-      { id: 'tab-1', title: 'Sin título', dirty: false },
-      { id: 'tab-2', title: 'Notas.md', dirty: true },
+      makeTab('tab-1', 'Sin título'),
+      makeTab('tab-2', 'Notas.md', true, 'C:\\notas\\Notas.md'),
     ];
     renderStrip({ tabs, activeTabId: 'tab-1' });
 

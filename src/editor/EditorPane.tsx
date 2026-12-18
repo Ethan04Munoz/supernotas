@@ -1,5 +1,5 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands';
-import { EditorState, type Text } from '@codemirror/state';
+import { EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
   forwardRef,
@@ -49,6 +49,12 @@ export interface EditorPaneHandle {
   findNext(): void;
   findPrevious(): void;
   closeFind(): void;
+  getText(): string;
+  markSaved(tabId: string, savedText: string): boolean;
+}
+
+function textFromString(text: string): Text {
+  return Text.of(text.split('\n'));
 }
 
 interface EditorPaneProps {
@@ -106,7 +112,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
   const scrollRef = useRef(new Map<string, { top: number; left: number }>());
   const dirtyRef = useRef(new Map<string, boolean>());
   const baselineRef = useRef(new Map<string, Text | null>());
+  const loadedRevisionsRef = useRef(new Map<string, number>());
   const activeTabIdRef = useRef(activeTabId);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const focusSearchInputRef = useRef(false);
@@ -531,12 +540,17 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     if (!host) return;
 
     const tabId = activeTabIdRef.current;
+    const initialTab = tabsRef.current.find((tab) => tab.id === tabId);
     const initialState = EditorState.create({
-      doc: '',
+      doc: initialTab?.documentText ?? '',
       extensions: createEditorExtensions(configRef.current, callbacksRef),
     });
     statesRef.current.set(tabId, initialState);
-    baselineRef.current.set(tabId, null);
+    baselineRef.current.set(
+      tabId,
+      initialState.doc.length > 0 ? textFromString(initialTab?.documentText ?? '') : null,
+    );
+    loadedRevisionsRef.current.set(tabId, initialTab?.loadRevision ?? 0);
     dirtyRef.current.set(tabId, false);
 
     const view = new EditorView({ state: initialState, parent: host });
@@ -564,15 +578,25 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     });
 
     activeTabIdRef.current = activeTabId;
+    const targetTab = tabsRef.current.find((tab) => tab.id === activeTabId);
     let nextState = statesRef.current.get(activeTabId);
+    const revisionChanged =
+      nextState !== undefined &&
+      loadedRevisionsRef.current.get(activeTabId) !== (targetTab?.loadRevision ?? 0);
 
-    if (!nextState) {
+    if (!nextState || revisionChanged) {
+      const loadedText = targetTab?.documentText ?? '';
       nextState = EditorState.create({
-        doc: '',
+        doc: loadedText,
         extensions: createEditorExtensions(configRef.current, callbacksRef),
       });
-      baselineRef.current.set(activeTabId, null);
+      baselineRef.current.set(
+        activeTabId,
+        loadedText.length > 0 ? textFromString(loadedText) : null,
+      );
       dirtyRef.current.set(activeTabId, false);
+      loadedRevisionsRef.current.set(activeTabId, targetTab?.loadRevision ?? 0);
+      scrollRef.current.delete(activeTabId);
     }
 
     view.setState(nextState);
@@ -613,6 +637,47 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     statesRef.current.set(activeTabIdRef.current, view.state);
   }, [configKey]);
 
+  // Load a document into an existing tab when its loadRevision changes.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+
+    for (const tab of tabs) {
+      if (!statesRef.current.has(tab.id)) continue;
+      const loadedRevision = loadedRevisionsRef.current.get(tab.id);
+      if (loadedRevision === undefined || loadedRevision === tab.loadRevision) continue;
+
+      const loadedText = tab.documentText;
+      const nextState = EditorState.create({
+        doc: loadedText,
+        extensions: createEditorExtensions(configRef.current, callbacksRef),
+      });
+      statesRef.current.set(tab.id, nextState);
+      baselineRef.current.set(tab.id, loadedText.length > 0 ? textFromString(loadedText) : null);
+      dirtyRef.current.set(tab.id, false);
+      loadedRevisionsRef.current.set(tab.id, tab.loadRevision);
+      scrollRef.current.delete(tab.id);
+
+      if (tab.id !== activeTabIdRef.current) continue;
+
+      view.setState(nextState);
+      view.dispatch({ effects: configEffects(configRef.current) });
+      statesRef.current.set(tab.id, view.state);
+      view.scrollDOM.scrollTop = 0;
+      view.scrollDOM.scrollLeft = 0;
+      activeIndexRef.current = -1;
+      if (findRef.current?.query) {
+        runSearch('first');
+      } else {
+        view.dispatch({ effects: setSearchHighlight.of(null) });
+      }
+      callbacksRef.current.onStatus(computeEditorStatus(view.state));
+      view.focus();
+    }
+    // runSearch only depends on refs and stable state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabs]);
+
   useEffect(() => {
     const ids = new Set(tabs.map((tab) => tab.id));
     for (const id of Array.from(statesRef.current.keys())) {
@@ -621,6 +686,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       scrollRef.current.delete(id);
       baselineRef.current.delete(id);
       dirtyRef.current.delete(id);
+      loadedRevisionsRef.current.delete(id);
     }
   }, [tabs]);
 
@@ -662,6 +728,19 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     findNext,
     findPrevious,
     closeFind,
+    getText: () => viewRef.current?.state.doc.toString() ?? '',
+    markSaved: (tabId, savedText) => {
+      const baseline = textFromString(savedText);
+      baselineRef.current.set(tabId, baseline);
+      const state =
+        tabId === activeTabIdRef.current ? viewRef.current?.state : statesRef.current.get(tabId);
+      const dirty = state ? !state.doc.eq(baseline) : false;
+      if (dirtyRef.current.get(tabId) !== dirty) {
+        dirtyRef.current.set(tabId, dirty);
+        onDirtyChange(tabId, dirty);
+      }
+      return dirty;
+    },
   }));
 
   const closeContextMenu = () => {

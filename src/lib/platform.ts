@@ -1,6 +1,14 @@
 import { FALLBACK_FONTS } from '../editor/fonts';
+import type { LineEnding, TextEncoding } from '../files/encodings';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface LoadedDocument {
+  path: string;
+  text: string;
+  encoding: TextEncoding;
+  lineEnding: LineEnding;
+}
 
 export type ResizeDirection =
   'East' | 'North' | 'NorthEast' | 'NorthWest' | 'South' | 'SouthEast' | 'SouthWest' | 'West';
@@ -81,14 +89,47 @@ export async function pickOpenFiles(): Promise<string[]> {
   return Array.isArray(selection) ? selection : [selection];
 }
 
-export async function pickSaveFile(): Promise<string | null> {
+export async function pickSaveFile(defaultPath = 'Sin título.txt'): Promise<string | null> {
   if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
   const { save } = await import('@tauri-apps/plugin-dialog');
   return save({
     title: 'Guardar como',
-    defaultPath: 'prueba-fase-0.txt',
-    filters: [{ name: 'Archivos de texto', extensions: ['txt', 'md'] }],
+    defaultPath,
+    filters: [
+      { name: 'Documento de texto', extensions: ['txt'] },
+      { name: 'Markdown', extensions: ['md', 'markdown', 'mkd'] },
+      { name: 'Todos los archivos', extensions: ['*'] },
+    ],
   });
+}
+
+export async function readDocument(path: string): Promise<LoadedDocument> {
+  if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<LoadedDocument>('read_document', { path });
+}
+
+export async function writeDocument(
+  path: string,
+  text: string,
+  encoding: TextEncoding,
+  lineEnding: LineEnding,
+): Promise<void> {
+  if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('write_document', { path, text, encoding, lineEnding });
+}
+
+export async function getRecentFiles(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string[]>('get_recent_files');
+}
+
+export async function setRecentFiles(files: string[]): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('set_recent_files', { files });
 }
 
 export async function printWindow(): Promise<void> {

@@ -868,6 +868,177 @@ button:focus-visible {
   flex: 1 1 auto;
 }
 
+.statusbar-menu {
+  position: relative;
+  display: flex;
+}
+
+.statusbar-button {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  font: inherit;
+}
+
+.statusbar-button:hover,
+.statusbar-button[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.statusbar-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.statusbar-popup {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 196px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-flyout);
+  background: var(--bg-menu);
+  box-shadow: var(--shadow-flyout);
+  animation: menu-enter 90ms ease-out;
+}
+
+.statusbar-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: default;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.statusbar-option:hover,
+.statusbar-option:focus {
+  background: var(--bg-hover);
+}
+
+.statusbar-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.statusbar-option-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+/* Message dialogs */
+.message-dialog {
+  width: min(440px, 100%);
+}
+
+.message-dialog-body {
+  padding-top: 2px;
+  padding-bottom: 8px;
+}
+
+.message-dialog-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.button-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.button-primary:hover {
+  background: var(--accent-hover);
+}
+
+/* File drop overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.drop-overlay-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-flyout);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Full-document print container, hidden on screen */
+.print-document {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  #root {
+    height: auto;
+  }
+
+  .app-shell {
+    display: none !important;
+  }
+
+  .print-document {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #ffffff;
+    color: #000000;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+}
+
 /* Settings dialog */
 .dialog-backdrop {
   position: absolute;

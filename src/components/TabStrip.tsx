@@ -242,7 +242,7 @@ export function TabStrip({
                   }}
                   role="tab"
                   tabIndex={active ? 0 : -1}
-                  title={tab.title}
+                  title={tab.path ?? tab.title}
                   type="button"
                 >
                   <span className="tab-title">{tab.title}</span>
