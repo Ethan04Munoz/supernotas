@@ -19,6 +19,8 @@ interface SettingsDialogProps {
   onChangeTheme: (theme: ThemePreference) => void;
   startupMode: StartupMode;
   onChangeStartupMode: (mode: StartupMode) => void;
+  previewWidth: number;
+  onChangePreviewWidth: (width: number) => void;
   fontFamily: string;
   fontSize: number;
   fonts: string[];
@@ -41,6 +43,8 @@ export function SettingsDialog({
   onChangeTheme,
   startupMode,
   onChangeStartupMode,
+  previewWidth,
+  onChangePreviewWidth,
   fontFamily,
   fontSize,
   fonts,
@@ -186,6 +190,32 @@ export function SettingsDialog({
             </div>
           </section>
 
+          <section aria-labelledby="settings-preview-title" className="settings-section">
+            <h3 id="settings-preview-title">Vista previa de Markdown</h3>
+            <div className="settings-card settings-fields">
+              <div className="settings-field">
+                <label htmlFor="settings-preview-width">Ancho</label>
+                <div className="settings-range-field">
+                  <input
+                    id="settings-preview-width"
+                    max={75}
+                    min={25}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value)) onChangePreviewWidth(value / 100);
+                    }}
+                    step={1}
+                    type="range"
+                    value={Math.round(previewWidth * 100)}
+                  />
+                  <span data-testid="settings-preview-width-value">
+                    {Math.round(previewWidth * 100)} %
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section aria-labelledby="settings-editor-title" className="settings-section">
             <h3 id="settings-editor-title">Editor</h3>
             <div className="settings-card settings-fields">
@@ -229,7 +259,7 @@ export function SettingsDialog({
           </section>
 
           <p className="settings-note">
-            Las preferencias de la vista previa y el restablecimiento de ajustes llegarán en fases
+            El restablecimiento de ajustes y las preferencias de integración llegarán en fases
             posteriores. La codificación y el fin de línea se cambian desde la barra de estado.
           </p>
         </div>

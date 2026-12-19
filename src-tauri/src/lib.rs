@@ -6,11 +6,13 @@ use tauri::{Emitter, Manager};
 use crate::files::{
     file_fingerprint, get_recent_files, read_document, set_recent_files, write_document,
 };
+use crate::images::read_local_image;
 use crate::session::{
     clear_session, load_session, load_settings, save_draft, save_session, save_settings,
 };
 
 mod files;
+mod images;
 mod session;
 
 #[derive(Clone, Debug, Serialize)]
@@ -117,6 +119,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let files = extract_file_args(argv.iter().skip(1), Path::new(&cwd));
 
@@ -142,7 +145,8 @@ pub fn run() {
             save_draft,
             clear_session,
             load_settings,
-            save_settings
+            save_settings,
+            read_local_image
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotas");

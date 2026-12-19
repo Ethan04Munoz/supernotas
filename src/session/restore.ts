@@ -10,6 +10,7 @@ import {
 import { fileErrorCode, fileErrorMessage } from '../files/errors';
 import { sameFingerprint, type FileFingerprint } from '../files/fingerprint';
 import { fileTitleFromPath } from '../files/paths';
+import { isMarkdownPath } from '../markdown/paths';
 import {
   computeTabDirty,
   createUntitledTab,
@@ -130,6 +131,7 @@ function buildTab(
     fileMissing: fields.fileMissing,
     cursor,
     scroll: normalizeScroll(raw.scroll),
+    previewOpen: isMarkdownPath(raw.path) ? Boolean(raw.previewOpen) : false,
   };
 }
 

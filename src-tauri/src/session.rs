@@ -43,6 +43,8 @@ pub struct SessionTab {
     pub scroll: ScrollState,
     pub zoom: u32,
     pub saved_fingerprint: Option<FileFingerprint>,
+    #[serde(default)]
+    pub preview_open: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,6 +92,12 @@ pub struct AppSettings {
     pub font_family: String,
     pub font_size: u32,
     pub window: Option<WindowState>,
+    #[serde(default = "default_preview_width")]
+    pub preview_width: f64,
+}
+
+fn default_preview_width() -> f64 {
+    0.5
 }
 
 impl Default for AppSettings {
@@ -104,6 +112,7 @@ impl Default for AppSettings {
             font_family: "Consolas".to_string(),
             font_size: 14,
             window: None,
+            preview_width: default_preview_width(),
         }
     }
 }
@@ -358,6 +367,7 @@ mod tests {
                 size: 5,
                 hash: "abc".to_string(),
             }),
+            preview_open: false,
         }
     }
 
@@ -527,5 +537,21 @@ mod tests {
         fs::write(&backup, b"{\"schemaVersion\": 99}").unwrap();
         assert_eq!(load_settings_from(&base), AppSettings::default());
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn deserializes_legacy_settings_and_tabs_without_preview_fields() {
+        let mut settings_json = serde_json::to_value(AppSettings::default()).unwrap();
+        settings_json
+            .as_object_mut()
+            .unwrap()
+            .remove("previewWidth");
+        let legacy_settings: AppSettings = serde_json::from_value(settings_json).unwrap();
+        assert_eq!(legacy_settings.preview_width, 0.5);
+
+        let mut tab_json = serde_json::to_value(sample_tab("tab-1", "doc.md")).unwrap();
+        tab_json.as_object_mut().unwrap().remove("previewOpen");
+        let legacy_tab: SessionTab = serde_json::from_value(tab_json).unwrap();
+        assert!(!legacy_tab.preview_open);
     }
 }

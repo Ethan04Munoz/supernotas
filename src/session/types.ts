@@ -25,6 +25,16 @@ export interface AppSettings {
   fontFamily: string;
   fontSize: number;
   window: WindowState | null;
+  previewWidth: number;
+}
+
+export const DEFAULT_PREVIEW_WIDTH = 0.5;
+export const PREVIEW_WIDTH_MIN = 0.25;
+export const PREVIEW_WIDTH_MAX = 0.75;
+
+export function clampPreviewWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_PREVIEW_WIDTH;
+  return Math.min(PREVIEW_WIDTH_MAX, Math.max(PREVIEW_WIDTH_MIN, value));
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -37,6 +47,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   fontFamily: DEFAULT_FONT_FAMILY,
   fontSize: DEFAULT_FONT_SIZE,
   window: null,
+  previewWidth: DEFAULT_PREVIEW_WIDTH,
 };
 
 export interface CursorState {
@@ -63,6 +74,7 @@ export interface SessionTab {
   scroll: ScrollState;
   zoom: number;
   savedFingerprint: FileFingerprint | null;
+  previewOpen?: boolean;
 }
 
 export interface SessionFile {
@@ -140,5 +152,9 @@ export function normalizeSettings(value: unknown): AppSettings {
     fontFamily,
     fontSize,
     window: normalizeWindowState(value.window),
+    previewWidth:
+      typeof value.previewWidth === 'number' && Number.isFinite(value.previewWidth)
+        ? clampPreviewWidth(value.previewWidth)
+        : DEFAULT_PREVIEW_WIDTH,
   };
 }

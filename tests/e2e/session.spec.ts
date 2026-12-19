@@ -29,7 +29,13 @@ interface SessionSnapshot {
   windowBounds: { x: number; y: number; width: number; height: number; maximized: boolean };
   failSaveSession: boolean;
   lastSession: {
-    tabs: Array<{ id: string; title: string; path: string | null; dirty: boolean }>;
+    tabs: Array<{
+      id: string;
+      title: string;
+      path: string | null;
+      dirty: boolean;
+      previewOpen?: boolean;
+    }>;
   } | null;
   readCalls: string[];
 }
@@ -695,4 +701,99 @@ test('starts blank clearing the stored session, warns in Settings and restores w
     height: 650,
     maximized: true,
   });
+});
+
+test('restores the per-tab preview state and width and persists preview changes', async ({
+  page,
+}) => {
+  await installSessionMock(page, {
+    settings: { previewWidth: 0.65 },
+    session: {
+      schemaVersion: 1,
+      activeTabId: 'tab-1',
+      nextTabNumber: 2,
+      tabs: [
+        {
+          id: 'tab-1',
+          title: 'doc.md',
+          path: 'C:\\notas\\doc.md',
+          encoding: 'utf-8',
+          lineEnding: 'crlf',
+          savedEncoding: 'utf-8',
+          savedLineEnding: 'crlf',
+          dirty: true,
+          contentDirty: true,
+          cursor: { anchor: 0, head: 0 },
+          scroll: { top: 0, left: 0 },
+          zoom: 100,
+          savedFingerprint: null,
+          previewOpen: true,
+        },
+      ],
+    },
+    drafts: { 'tab-1': '# Persistido\n\nhola' },
+    files: [{ path: 'C:\\notas\\doc.md', text: '# Persistido\n\nhola' }],
+  });
+  await page.goto('/');
+  await waitForReady(page);
+
+  const previewButton = page.getByRole('button', {
+    name: 'Vista previa de Markdown',
+    exact: true,
+  });
+  const preview = page.getByTestId('markdown-preview');
+  const content = page.getByTestId('markdown-preview-content');
+
+  await expect(page.getByRole('tab', { name: 'doc.md', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(preview).toBeVisible();
+  await expect(previewButton).toHaveAttribute('aria-pressed', 'true');
+  expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('65%');
+  await expect(content.getByRole('heading', { name: 'Persistido' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ajustes' });
+  const range = dialog.getByLabel('Ancho');
+  await expect(range).toHaveValue('65');
+  await expect(dialog.getByTestId('settings-preview-width-value')).toHaveText('65 %');
+  await range.focus();
+  for (let index = 0; index < 10; index += 1) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  await expect(range).toHaveValue('55');
+  await expect(dialog.getByTestId('settings-preview-width-value')).toHaveText('55 %');
+  expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('55%');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => snapshot(page).then((state) => state.settings?.previewWidth), { timeout: 3000 })
+    .toBe(0.55);
+
+  await previewButton.click();
+  await expect(preview).toHaveCount(0);
+  await expect
+    .poll(() => snapshot(page).then((state) => state.lastSession?.tabs[0]?.previewOpen), {
+      timeout: 3000,
+    })
+    .toBe(false);
+
+  await page.reload();
+  await waitForReady(page);
+  await expect(page.getByRole('tab', { name: 'doc.md', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(preview).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  const reopenedDialog = page.getByRole('dialog', { name: 'Ajustes' });
+  await expect(reopenedDialog.getByLabel('Ancho')).toHaveValue('55');
+  await page.keyboard.press('Escape');
+  await expect(reopenedDialog).toHaveCount(0);
+
+  await previewButton.click();
+  await expect(preview).toBeVisible();
+  expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('55%');
+  await expect(content.getByRole('heading', { name: 'Persistido' })).toBeVisible();
 });

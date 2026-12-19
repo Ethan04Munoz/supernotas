@@ -5,6 +5,7 @@ import {
   type TextEncoding,
 } from '../files/encodings';
 import type { FileFingerprint } from '../files/fingerprint';
+import { isMarkdownPath } from '../markdown/paths';
 
 export interface TabCursor {
   anchor: number;
@@ -36,6 +37,7 @@ export interface Tab {
   fileMissing: boolean;
   cursor: TabCursor;
   scroll: TabScroll;
+  previewOpen: boolean;
 }
 
 export interface TabsState {
@@ -67,6 +69,7 @@ export type TabsAction =
   | { type: 'open-document'; tabId?: string | null; document: OpenDocumentPayload }
   | { type: 'set-tab-encoding'; tabId: string; encoding: TextEncoding }
   | { type: 'set-tab-line-ending'; tabId: string; lineEnding: LineEnding }
+  | { type: 'set-tab-preview-open'; tabId: string; open: boolean }
   | {
       type: 'mark-tab-saved';
       tabId: string;
@@ -120,6 +123,7 @@ export function createUntitledTab(number: number): Tab {
     fileMissing: false,
     cursor: { anchor: 0, head: 0 },
     scroll: { top: 0, left: 0 },
+    previewOpen: false,
   };
 }
 
@@ -225,6 +229,7 @@ function loadedTab(tab: Tab, document: OpenDocumentPayload): Tab {
     fileMissing: false,
     cursor: { anchor: 0, head: 0 },
     scroll: { top: 0, left: 0 },
+    previewOpen: false,
   };
 }
 
@@ -329,6 +334,17 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       };
     }
 
+    case 'set-tab-preview-open': {
+      const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
+      if (!tab || tab.previewOpen === action.open) return state;
+      return {
+        ...state,
+        tabs: state.tabs.map((candidate) =>
+          candidate.id === action.tabId ? { ...candidate, previewOpen: action.open } : candidate,
+        ),
+      };
+    }
+
     case 'mark-tab-saved': {
       const tab = state.tabs.find((candidate) => candidate.id === action.tabId);
       if (!tab) return state;
@@ -346,6 +362,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         savedFingerprint: action.savedFingerprint ?? tab.savedFingerprint ?? null,
         conflict: false,
         fileMissing: false,
+        previewOpen: isMarkdownPath(action.path) ? tab.previewOpen : false,
       };
       const normalized = normalizeTab(updated);
       return {

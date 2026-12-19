@@ -16,6 +16,7 @@ export type CommandId =
   | 'file.save'
   | 'file.saveAs'
   | 'file.print'
+  | 'file.printPreview'
   | 'edit.undo'
   | 'edit.redo'
   | 'edit.cut'
@@ -35,7 +36,8 @@ export type CommandId =
   | 'view.statusBar'
   | 'view.zoomIn'
   | 'view.zoomOut'
-  | 'view.zoomReset';
+  | 'view.zoomReset'
+  | 'view.preview';
 
 export type CommandScope = 'app' | 'editor';
 
@@ -53,6 +55,7 @@ export interface CommandDefinition {
 export interface ResolvedCommand extends CommandDefinition {
   enabled: boolean;
   checked?: boolean;
+  disabledReason?: string;
 }
 
 function shortcuts(...values: string[]): Shortcut[] {
@@ -200,6 +203,13 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     shortcuts: shortcuts('Ctrl+P'),
     phase: 3,
   },
+  'file.printPreview': {
+    id: 'file.printPreview',
+    label: 'Imprimir vista previa',
+    scope: 'app',
+    shortcuts: [],
+    phase: 5,
+  },
   'edit.undo': {
     id: 'edit.undo',
     label: 'Deshacer',
@@ -345,5 +355,13 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     scope: 'app',
     shortcuts: shortcuts('Ctrl+0'),
     phase: 2,
+  },
+  'view.preview': {
+    id: 'view.preview',
+    label: 'Vista previa de Markdown',
+    scope: 'app',
+    shortcuts: shortcuts('Ctrl+Shift+V'),
+    phase: 5,
+    checkable: true,
   },
 };

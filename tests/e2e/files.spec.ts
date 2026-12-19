@@ -8,10 +8,20 @@ interface MockFile {
   error?: { code: string; message: string };
 }
 
+interface MockImage {
+  markdownPath: string;
+  relativePath: string;
+  mime: string;
+  size?: number;
+  base64: string;
+  error?: { code: string; message: string };
+}
+
 interface MockOptions {
   startupFiles?: string[];
   recents?: string[];
   files?: MockFile[];
+  images?: MockImage[];
 }
 
 interface MockWrite {
@@ -27,6 +37,7 @@ interface MockSnapshot {
   recentWrites: string[][];
   saveDefaults: Array<string | null>;
   printCalls: number;
+  openUrls: string[];
   listenerCount: number;
 }
 
@@ -50,6 +61,7 @@ async function installTauriMock(page: Page, options: MockOptions = {}) {
   await page.addInitScript((initial: MockOptions) => {
     const state = {
       files: initial.files ?? [],
+      images: initial.images ?? [],
       writes: [] as MockWrite[],
       recents: (initial.recents ?? []).slice(),
       recentWrites: [] as string[][],
@@ -58,6 +70,7 @@ async function installTauriMock(page: Page, options: MockOptions = {}) {
       saveDefaults: [] as Array<string | null>,
       startupFiles: initial.startupFiles ?? [],
       printCalls: 0,
+      openUrls: [] as string[],
       listenerCount: 0,
     };
     const normalize = (value: string) =>
@@ -150,6 +163,27 @@ async function installTauriMock(page: Page, options: MockOptions = {}) {
             state.recentWrites.push(state.recents.slice());
             return null;
           }
+          case 'read_local_image': {
+            const markdownPath = String(args.markdownPath);
+            const relativePath = String(args.relativePath);
+            const image = state.images.find(
+              (candidate) =>
+                normalize(candidate.markdownPath) === normalize(markdownPath) &&
+                candidate.relativePath === relativePath,
+            );
+            if (!image) {
+              throw { code: 'notFound', message: 'No se encontró la imagen.' };
+            }
+            if (image.error) throw image.error;
+            return {
+              mime: image.mime,
+              size: image.size ?? 0,
+              base64: image.base64,
+            };
+          }
+          case 'plugin:opener|open_url':
+            state.openUrls.push(String(args.url));
+            return null;
           case 'print_main_window':
             state.printCalls += 1;
             return null;
@@ -205,6 +239,7 @@ async function mockSnapshot(page: Page): Promise<MockSnapshot> {
       recentWrites: state.recentWrites,
       saveDefaults: state.saveDefaults,
       printCalls: state.printCalls,
+      openUrls: state.openUrls,
       listenerCount: state.listenerCount,
     };
   });
@@ -538,4 +573,225 @@ test('prints the full document with the configured font', async ({ page }) => {
   expect(await printDocument.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(
     'Courier New',
   );
+});
+
+const LOCAL_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+test('previews Markdown side by side, updates live, resizes, blocks remote images and prints preview', async ({
+  page,
+}) => {
+  const markdown = [
+    '# Documento',
+    '',
+    '- [x] hecha',
+    '- [ ] pendiente',
+    '',
+    '| Columna | Valor |',
+    '| --- | --- |',
+    '| A | 1 |',
+    '',
+    '> cita',
+    '',
+    '~~viejo~~',
+    '',
+    '```js',
+    'const valor = 1;',
+    '```',
+    '',
+    '![local](imagenes/foto.png)',
+    '',
+    '![falta](imagenes/falta.png)',
+    '',
+    '![remota](https://example.com/remota.png)',
+    '',
+    '[externo](https://example.com) y [relativo](otra.md)',
+  ].join('\n');
+
+  await installTauriMock(page, {
+    files: [
+      { path: 'C:\\notas\\plano.txt', text: 'texto plano' },
+      { path: 'C:\\notas\\doc.md', text: markdown },
+    ],
+    images: [
+      {
+        markdownPath: 'C:\\notas\\doc.md',
+        relativePath: 'imagenes/foto.png',
+        mime: 'image/png',
+        size: 68,
+        base64: LOCAL_PNG_BASE64,
+      },
+    ],
+  });
+  await page.goto('/');
+  await waitForMockReady(page);
+
+  const previewButton = page.getByRole('button', {
+    name: 'Vista previa de Markdown',
+    exact: true,
+  });
+  const preview = page.getByTestId('markdown-preview');
+  const content = page.getByTestId('markdown-preview-content');
+
+  await expect(previewButton).toBeDisabled();
+  await expect(previewButton).toHaveAttribute('title', /solo está disponible para archivos \.md/);
+  await page.keyboard.press('Control+Shift+V');
+  await expect(preview).toHaveCount(0);
+
+  await queueOpen(page, ['C:\\notas\\plano.txt', 'C:\\notas\\doc.md']);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(page.getByRole('tab', { name: 'doc.md', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(previewButton).toBeEnabled();
+
+  await page.getByRole('menuitem', { name: 'Archivo' }).click();
+  let menu = page.getByRole('menu', { name: 'Archivo' });
+  await expect(menu.getByRole('menuitem', { name: 'Imprimir vista previa' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  await page.keyboard.press('Control+Shift+V');
+  await expect(preview).toBeVisible();
+  await expect(previewButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(previewButton).toHaveAttribute('title', 'Ocultar vista previa (Ctrl+Shift+V)');
+
+  await expect(content.getByRole('heading', { name: 'Documento' })).toBeVisible();
+  const checkboxes = content.getByRole('checkbox');
+  await expect(checkboxes).toHaveCount(2);
+  await expect(checkboxes.nth(0)).toBeChecked();
+  await expect(checkboxes.nth(0)).toBeDisabled();
+  await expect(checkboxes.nth(1)).not.toBeChecked();
+  await expect(checkboxes.nth(1)).toBeDisabled();
+  await expect(content.locator('table')).toBeVisible();
+  await expect(content.locator('blockquote')).toContainText('cita');
+  await expect(content.locator('del, s')).toHaveText('viejo');
+  await expect(content.locator('pre.markdown-code .hljs-keyword')).not.toHaveCount(0);
+
+  await expect
+    .poll(() => content.locator('img.markdown-local-image').getAttribute('src'))
+    .toBe(`data:image/png;base64,${LOCAL_PNG_BASE64}`);
+  await expect(content.locator('[data-image-status="missing"]')).toContainText(
+    'Imagen no disponible: falta',
+  );
+  await expect(content.locator('[data-image-status="remote"]')).toContainText(
+    'Imagen remota no cargada: remota',
+  );
+  await expect(content.locator('img[src^="http"]')).toHaveCount(0);
+
+  await expect(editor(page)).toBeVisible();
+  const workspaceBox = await page.locator('.workspace').boundingBox();
+  const previewBox = await preview.boundingBox();
+  expect(workspaceBox).not.toBeNull();
+  expect(previewBox).not.toBeNull();
+  if (workspaceBox && previewBox) {
+    expect(previewBox.width / workspaceBox.width).toBeGreaterThan(0.45);
+    expect(previewBox.width / workspaceBox.width).toBeLessThan(0.55);
+  }
+
+  await editor(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('## Nuevo');
+  await expect(content.getByRole('heading', { name: 'Nuevo' })).toBeVisible();
+  await expect(editor(page)).toBeVisible();
+
+  const separator = page.getByRole('separator', { name: 'Redimensionar vista previa' });
+  await expect(separator).toHaveAttribute('aria-valuenow', '50');
+  const dividerBox = await separator.boundingBox();
+  expect(dividerBox).not.toBeNull();
+  if (dividerBox) {
+    const middleY = dividerBox.y + dividerBox.height / 2;
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, middleY);
+    await page.mouse.down();
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2 - 100, middleY, { steps: 8 });
+    await page.mouse.up();
+  }
+  const draggedValue = Number(await separator.getAttribute('aria-valuenow'));
+  expect(draggedValue).toBeGreaterThan(52);
+  expect(draggedValue).toBeLessThan(70);
+
+  await separator.focus();
+  await page.keyboard.press('Home');
+  await expect(separator).toHaveAttribute('aria-valuenow', '25');
+  expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('25%');
+  await page.keyboard.press('ArrowLeft');
+  await expect(separator).toHaveAttribute('aria-valuenow', '25');
+  await page.keyboard.press('ArrowRight');
+  await expect(separator).toHaveAttribute('aria-valuenow', '30');
+  await page.keyboard.press('End');
+  await expect(separator).toHaveAttribute('aria-valuenow', '75');
+  await page.keyboard.press('ArrowLeft');
+  await expect(separator).toHaveAttribute('aria-valuenow', '70');
+
+  const initialUrl = page.url();
+  await content.getByRole('link', { name: 'externo' }).click();
+  await expect
+    .poll(() => mockSnapshot(page).then((state) => state.openUrls))
+    .toEqual(['https://example.com']);
+  expect(page.url()).toBe(initialUrl);
+  const blockedLink = content.locator('a.markdown-link-blocked');
+  await expect(blockedLink).toHaveText('relativo');
+  await expect(blockedLink).not.toHaveAttribute('href');
+
+  await page.getByRole('tab', { name: 'plano.txt', exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(previewButton).toBeDisabled();
+  await page.keyboard.press('Control+Shift+V');
+  await expect(preview).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'doc.md', exact: true }).click();
+  await expect(preview).toBeVisible();
+  await expect(previewButton).toBeEnabled();
+  await expect(previewButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(content.getByRole('heading', { name: 'Nuevo' })).toBeVisible();
+  expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('70%');
+
+  await page.getByRole('menuitem', { name: 'Archivo' }).click();
+  menu = page.getByRole('menu', { name: 'Archivo' });
+  const printPreview = menu.getByRole('menuitem', { name: 'Imprimir vista previa' });
+  await expect(printPreview).toBeEnabled();
+  await printPreview.click();
+  await expect.poll(() => mockSnapshot(page).then((state) => state.printCalls)).toBe(1);
+  const printDocument = page.locator('.print-document.print-document-preview');
+  await expect(printDocument).toHaveCount(1);
+  await expect(printDocument.locator('h1')).toHaveText('Documento');
+  await expect(printDocument.locator('h2')).toHaveText('Nuevo');
+  await expect(printDocument.locator('a[href="https://example.com"]')).toHaveText('externo');
+  await expect(printDocument.locator('img[src^="http"]')).toHaveCount(0);
+});
+
+test('enables the preview immediately when an untitled document is saved as Markdown', async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto('/');
+  await waitForMockReady(page);
+
+  const previewButton = page.getByRole('button', {
+    name: 'Vista previa de Markdown',
+    exact: true,
+  });
+  await expect(previewButton).toBeDisabled();
+  await editor(page).click();
+  await page.keyboard.type('# Borrador');
+
+  await queueSave(page, 'C:\\notas\\borrador.md');
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => mockSnapshot(page).then((state) => state.writes.length)).toBe(1);
+  await expect(page.getByRole('tab', { name: 'borrador.md', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(previewButton).toBeEnabled();
+
+  await previewButton.click();
+  await expect(page.getByTestId('markdown-preview')).toBeVisible();
+  await expect(
+    page.getByTestId('markdown-preview-content').getByRole('heading', { name: 'Borrador' }),
+  ).toBeVisible();
+  await previewButton.click();
+  await expect(page.getByTestId('markdown-preview')).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 import { FALLBACK_FONTS } from '../editor/fonts';
 import type { LineEnding, TextEncoding } from '../files/encodings';
 import type { FileFingerprint } from '../files/fingerprint';
+import { isAllowedExternalUrl } from '../markdown/urls';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
@@ -10,6 +11,12 @@ import {
 } from '../session/types';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface LocalImage {
+  mime: string;
+  size: number;
+  base64: string;
+}
 
 export interface LoadedDocument {
   path: string;
@@ -178,6 +185,29 @@ export async function getFileFingerprint(path: string): Promise<FileFingerprint>
   if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<FileFingerprint>('file_fingerprint', { path });
+}
+
+export async function readLocalImage(
+  markdownPath: string,
+  relativePath: string,
+): Promise<LocalImage> {
+  if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<LocalImage>('read_local_image', { markdownPath, relativePath });
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isAllowedExternalUrl(url)) {
+    throw new Error('El enlace no tiene un protocolo permitido.');
+  }
+  if (isTauriRuntime()) {
+    const { openUrl } = await import('@tauri-apps/plugin-opener');
+    await openUrl(url);
+    return;
+  }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
 }
 
 export async function loadSession(): Promise<SessionBundle> {

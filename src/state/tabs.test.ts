@@ -42,6 +42,7 @@ describe('tabs reducer', () => {
         fileMissing: false,
         cursor: { anchor: 0, head: 0 },
         scroll: { top: 0, left: 0 },
+        previewOpen: false,
       },
     ]);
     expect(state.activeTabId).toBe('tab-1');
@@ -321,5 +322,44 @@ describe('tabs reducer', () => {
     expect(
       tabsReducer(saved, { type: 'set-tab-encoding', tabId: 'tab-1', encoding: 'windows-1252' }),
     ).toBe(saved);
+  });
+
+  it('tracks preview state per tab and resets it when saving as non-Markdown', () => {
+    const initial = withTabs(2);
+    const opened = tabsReducer(initial, {
+      type: 'set-tab-preview-open',
+      tabId: 'tab-1',
+      open: true,
+    });
+    expect(opened.tabs[0].previewOpen).toBe(true);
+    expect(opened.tabs[1].previewOpen).toBe(false);
+    expect(tabsReducer(opened, { type: 'set-tab-preview-open', tabId: 'tab-1', open: true })).toBe(
+      opened,
+    );
+    expect(
+      tabsReducer(opened, { type: 'set-tab-preview-open', tabId: 'missing', open: false }),
+    ).toBe(opened);
+
+    const savedMarkdown = tabsReducer(opened, {
+      type: 'mark-tab-saved',
+      tabId: 'tab-1',
+      path: 'C:\\notas\\Nota.md',
+      title: 'Nota.md',
+      encoding: 'utf-8',
+      lineEnding: 'crlf',
+      contentDirty: false,
+    });
+    expect(savedMarkdown.tabs[0].previewOpen).toBe(true);
+
+    const savedPlain = tabsReducer(opened, {
+      type: 'mark-tab-saved',
+      tabId: 'tab-1',
+      path: 'C:\\notas\\Nota.txt',
+      title: 'Nota.txt',
+      encoding: 'utf-8',
+      lineEnding: 'crlf',
+      contentDirty: false,
+    });
+    expect(savedPlain.tabs[0].previewOpen).toBe(false);
   });
 });

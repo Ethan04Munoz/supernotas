@@ -6,16 +6,17 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 4 — Sesión, cierre y recuperación.**
+**Fase 5 — Vista previa Markdown e impresión completa.**
 
-Cerrar la ventana con X o Alt+F4 ya no pregunta ni pierde nada: SuperNotas guarda la sesión y los borradores por pestaña en `%LOCALAPPDATA%\com.supernotas.notepad\` (escritura atómica, copia de respaldo y versión de esquema) y, al volver a abrir, restaura pestañas, orden, pestaña activa, texto, cursor, selección, scroll, zoom y estado de modificación. Las pestañas modificadas se pueden cerrar con Guardar / No guardar / Cancelar; cerrar la última cierra la ventana y una sesión sin pestañas vuelve a abrir una pestaña en blanco. También detecta archivos modificados fuera o desaparecidos, ofrece Sobrescribir / Guardar como… / Cancelar al guardar conflictos, reabre hasta 10 pestañas cerradas con `Ctrl+Shift+T` desde disco, permite elegir entre continuar la sesión o iniciar en blanco en Ajustes y recuerda tamaño, posición y estado maximizado de la ventana. La interfaz de Ajustes se completará y la vista previa de Markdown llegará en las fases siguientes.
+Los archivos `.md`, `.markdown` y `.mkd` muestran una vista previa de solo lectura junto al editor, activable con el botón de la barra de menús o `Ctrl+Shift+V`; en el resto de extensiones queda deshabilitada con explicación y se habilita al momento al guardar como Markdown. El panel derecho tiene divisor arrastrable o controlable por teclado entre el 25 % y el 75 % (50 % por defecto), actualización en vivo con retardo de 160 ms, scroll independiente, estado abierto/cerrado por pestaña en la sesión y ancho persistente en Ajustes. Renderiza tablas, tareas de solo lectura, tachado, citas, autollenlaces, enlaces y código resaltado con `markdown-it`, `highlight.js` y DOMPurify; el HTML crudo está deshabilitado, las imágenes remotas se bloquean con un marcador y los enlaces externos solo se abren mediante el plugin `opener` si son `http`, `https` o `mailto`, sin navegar la ventana. Las imágenes locales relativas se cargan con validación de ruta, tipo, firma y límite de 10 MB en Rust, con caché en memoria y marcador si faltan. Con la vista previa abierta, Archivo ofrece «Imprimir vista previa» reutilizando el contenedor de impresión HTML.
 
-Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md), [`docs/phase-3-verification.md`](./docs/phase-3-verification.md) y [`docs/phase-4-verification.md`](./docs/phase-4-verification.md).
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre con ratón físico de pestañas y del divisor de la vista previa para la QA final. La Fase 6 completará el resto de Ajustes (restablecer), el diálogo Acerca de y la distribución NSIS/portable. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md), [`docs/phase-3-verification.md`](./docs/phase-3-verification.md), [`docs/phase-4-verification.md`](./docs/phase-4-verification.md) y [`docs/phase-5-verification.md`](./docs/phase-5-verification.md).
 
 ## Tecnologías
 
 - **Tauri 2** con backend en Rust.
 - **React 19 + TypeScript 6 + Vite 8** para la interfaz.
+- **markdown-it**, **highlight.js**, **DOMPurify** y el plugin **opener** de Tauri para la vista previa Markdown segura.
 - **Vitest + Testing Library** para pruebas unitarias y de componentes.
 - **Playwright** para pruebas de interfaz en navegador.
 - **ESLint 10 + Prettier 3**, `rustfmt` y `clippy`.
@@ -72,11 +73,13 @@ La primera compilación de Rust tarda varios minutos; las siguientes son increme
 supernotas/
   src/                    Frontend React
     app/                  Catálogo de comandos, definición de menús y atajos
-    components/           Barra de título, pestañas, menús, diálogos, búsqueda e iconos
+    components/           Barra de título, pestañas, menús, diálogos, búsqueda, vista previa e iconos
     editor/               CodeMirror 6, búsqueda/reemplazo, portapapeles y estado del editor
     files/                Codificaciones, rutas, recientes y errores de archivo
     hooks/                Tema resuelto, estado de ventana y atajos de la app
     lib/                  Puente con APIs de Tauri y utilidades
+    markdown/             Extensiones, URLs permitidas y renderizado saneado de Markdown
+    preview/              Caché en memoria de imágenes locales de la vista previa
     session/              Tipos de sesión y ajustes, instantáneas y restauración
     state/                Estado de pestañas
     styles/               Tokens visuales y estilos globales
@@ -85,7 +88,7 @@ supernotas/
     e2e/                  Pruebas Playwright
     setup.ts              Configuración de Vitest y Testing Library
   src-tauri/              Aplicación Tauri
-    src/                  Backend Rust (archivos y códecs, sesión y ajustes, instancia única, impresión)
+    src/                  Backend Rust (archivos y códecs, imágenes locales, sesión y ajustes, instancia única, impresión)
     capabilities/         Permisos de ventana y plugins
     icons/                Iconos de la aplicación
     tauri.conf.json       Configuración de ventana, CSP y empaquetado
@@ -101,3 +104,4 @@ supernotas/
 - [`docs/phase-2-verification.md`](./docs/phase-2-verification.md): editor, búsqueda y reemplazo, portapapeles, ajustes y comprobaciones de la Fase 2.
 - [`docs/phase-3-verification.md`](./docs/phase-3-verification.md): archivos, codificaciones, recientes, arrastrar y soltar, impresión y comprobaciones de la Fase 3.
 - [`docs/phase-4-verification.md`](./docs/phase-4-verification.md): sesión, borradores, cierre y recuperación, conflictos y comprobaciones de la Fase 4.
+- [`docs/phase-5-verification.md`](./docs/phase-5-verification.md): vista previa Markdown, imágenes locales, seguridad de renderizado, ancho persistente e impresión de la Fase 5.

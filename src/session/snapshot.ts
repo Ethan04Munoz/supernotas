@@ -51,6 +51,7 @@ export function buildSessionFile({
       scroll: view?.scroll ?? tab.scroll,
       zoom: clampZoom(tabZoom[tab.id] ?? DEFAULT_ZOOM),
       savedFingerprint: tab.savedFingerprint,
+      previewOpen: Boolean(tab.previewOpen),
     };
   });
 

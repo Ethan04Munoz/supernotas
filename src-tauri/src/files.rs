@@ -48,6 +48,14 @@ impl FileError {
         }
     }
 
+    pub(crate) fn public_new(code: &str, message: impl Into<String>) -> Self {
+        Self::new(code, message)
+    }
+
+    pub(crate) fn public_io(error: std::io::Error) -> Self {
+        Self::io(error)
+    }
+
     fn too_large(action: &str) -> Self {
         Self::new(
             "tooLarge",

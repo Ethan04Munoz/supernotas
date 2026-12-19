@@ -3,7 +3,8 @@ import type { CommandId, ResolvedCommand } from '../app/commands';
 import { MENUS, type MenuId } from '../app/menus';
 import { formatAriaShortcut, formatShortcut } from '../app/shortcuts';
 import { fileTitleFromPath } from '../files/paths';
-import { CheckIcon, SettingsIcon } from './icons';
+import { PREVIEW_DISABLED_REASON } from '../markdown/paths';
+import { CheckIcon, PreviewIcon, SettingsIcon } from './icons';
 
 interface MenuBarProps {
   commands: Readonly<Record<CommandId, ResolvedCommand>>;
@@ -11,6 +12,9 @@ interface MenuBarProps {
   recentFiles: readonly string[];
   onOpenRecent: (path: string) => void;
   onClearRecent: () => void;
+  previewAvailable: boolean;
+  previewOpen: boolean;
+  onTogglePreview: () => void;
 }
 
 type PendingFocus = 'first' | 'last';
@@ -27,6 +31,9 @@ export function MenuBar({
   recentFiles,
   onOpenRecent,
   onClearRecent,
+  previewAvailable,
+  previewOpen,
+  onTogglePreview,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
@@ -315,7 +322,9 @@ export function MenuBar({
                         role={checkable ? 'menuitemradio' : 'menuitem'}
                         tabIndex={-1}
                         title={
-                          command.enabled ? undefined : `Disponible en la Fase ${command.phase}`
+                          command.enabled
+                            ? undefined
+                            : (command.disabledReason ?? `Disponible en la Fase ${command.phase}`)
                         }
                         type="button"
                       >
@@ -338,15 +347,35 @@ export function MenuBar({
         })}
       </div>
 
-      <button
-        aria-label="Ajustes"
-        className="settings-button"
-        onClick={handleSettingsClick}
-        title="Ajustes (Ctrl+,)"
-        type="button"
-      >
-        <SettingsIcon size={16} />
-      </button>
+      <div className="menubar-actions">
+        <button
+          aria-label="Vista previa de Markdown"
+          aria-pressed={previewOpen}
+          className={`preview-button${previewOpen ? ' preview-button-active' : ''}`}
+          disabled={!previewAvailable}
+          onClick={onTogglePreview}
+          title={
+            previewAvailable
+              ? previewOpen
+                ? 'Ocultar vista previa (Ctrl+Shift+V)'
+                : 'Mostrar vista previa (Ctrl+Shift+V)'
+              : PREVIEW_DISABLED_REASON
+          }
+          type="button"
+        >
+          <PreviewIcon size={16} />
+        </button>
+
+        <button
+          aria-label="Ajustes"
+          className="settings-button"
+          onClick={handleSettingsClick}
+          title="Ajustes (Ctrl+,)"
+          type="button"
+        >
+          <SettingsIcon size={16} />
+        </button>
+      </div>
     </div>
   );
 }

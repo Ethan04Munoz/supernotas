@@ -87,7 +87,12 @@ describe('settings normalization and snapshots', () => {
       fontFamily: 'Courier New',
       fontSize: 48,
       window: { x: 10, y: 21, width: 900, height: 601, maximized: true },
+      previewWidth: 0.5,
     });
+    expect(normalizeSettings({ previewWidth: 0.1 }).previewWidth).toBe(0.25);
+    expect(normalizeSettings({ previewWidth: 0.95 }).previewWidth).toBe(0.75);
+    expect(normalizeSettings({ previewWidth: 0.62 }).previewWidth).toBe(0.62);
+    expect(normalizeSettings({ previewWidth: Number.NaN }).previewWidth).toBe(0.5);
     expect(
       normalizeSettings({
         startup: 'otro',
@@ -153,9 +158,19 @@ describe('settings normalization and snapshots', () => {
           scroll: { top: 120.5, left: 4 },
           zoom: 250,
           savedFingerprint: F1,
+          previewOpen: false,
         },
       ],
     });
+
+    const previewSnapshot = buildSessionFile({
+      tabs: [{ ...tabs[0], previewOpen: true }],
+      activeTabId: 'tab-1',
+      nextTabNumber: 4,
+      tabZoom: { 'tab-1': 250 },
+      getView: () => null,
+    });
+    expect(previewSnapshot.tabs[0].previewOpen).toBe(true);
 
     const empty = buildSessionFile({
       tabs,
@@ -210,6 +225,40 @@ describe('session restoration', () => {
       cursor: { anchor: 3, head: 1 },
       scroll: { top: 24, left: 0 },
     });
+  });
+
+  it('restores the per-tab preview state only for Markdown documents', async () => {
+    const read = vi.fn(async () => disk('# Hola'));
+    const restored = await restoreSession(
+      bundle(
+        [
+          sessionTab({
+            id: 'tab-1',
+            path: 'C:\\notas\\Doc.md',
+            title: 'Doc.md',
+            previewOpen: true,
+          }),
+          sessionTab({ id: 'tab-2', path: 'C:\\notas\\Nota.txt', previewOpen: true }),
+        ],
+        [],
+        { activeTabId: 'tab-1', nextTabNumber: 3 },
+      ),
+      read,
+    );
+
+    expect(restored.tabs[0].previewOpen).toBe(true);
+    expect(restored.tabs[1].previewOpen).toBe(false);
+
+    const legacy = await restoreSession(
+      bundle([
+        {
+          ...sessionTab({ id: 'tab-3', path: 'C:\\notas\\Doc.md', title: 'Doc.md' }),
+          previewOpen: undefined,
+        },
+      ]),
+      read,
+    );
+    expect(legacy.tabs[0].previewOpen).toBe(false);
   });
 
   it('reloads an externally changed file when the tab was clean', async () => {

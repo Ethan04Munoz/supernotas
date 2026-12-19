@@ -24,6 +24,7 @@ function makeTab(id: string, title: string, dirty = false, path: string | null =
     fileMissing: false,
     cursor: { anchor: 0, head: 0 },
     scroll: { top: 0, left: 0 },
+    previewOpen: false,
   };
 }
 

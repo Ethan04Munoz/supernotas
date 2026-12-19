@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyWindowBounds,
   clearSession,
@@ -12,10 +12,12 @@ import {
   loadSettings,
   onCloseRequested,
   onWindowMoved,
+  openExternalUrl,
   pickOpenFiles,
   pickSaveFile,
   printWindow,
   readDocument,
+  readLocalImage,
   saveDraft,
   saveSession,
   saveSettings,
@@ -88,5 +90,22 @@ describe('platform bridge', () => {
     await expect(getFileFingerprint('C:\\notas\\a.txt')).rejects.toThrow(
       /aplicación de escritorio/,
     );
+    await expect(readLocalImage('C:\\notas\\doc.md', 'foto.png')).rejects.toThrow(
+      /aplicación de escritorio/,
+    );
+  });
+
+  it('opens only allowed external URLs and rejects unsafe protocols', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      await expect(openExternalUrl('https://example.com')).resolves.toBeUndefined();
+      expect(openSpy).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
+      openSpy.mockClear();
+      await expect(openExternalUrl('javascript:alert(1)')).rejects.toThrow(/protocolo permitido/);
+      await expect(openExternalUrl('file:///C:/nota.txt')).rejects.toThrow(/protocolo permitido/);
+      expect(openSpy).not.toHaveBeenCalled();
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 });

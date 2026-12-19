@@ -71,7 +71,9 @@ interface EditorPaneProps {
   dark: boolean;
   onDirtyChange: (tabId: string, dirty: boolean) => void;
   onStatusChange: (status: EditorStatus) => void;
-  onDocumentChange?: (tabId: string) => void;
+  onDocumentChange?: (tabId: string, doc: Text) => void;
+  onActiveDocumentChange?: (tabId: string, doc: Text) => void;
+  previewActive?: boolean;
   onSessionActivity?: () => void;
 }
 
@@ -120,6 +122,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     onDirtyChange,
     onStatusChange,
     onDocumentChange,
+    onActiveDocumentChange,
+    previewActive = false,
     onSessionActivity,
   },
   ref,
@@ -552,13 +556,16 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         onDirtyChange(tabId, dirty);
       }
 
-      onDocumentChange?.(tabId);
+      onDocumentChange?.(tabId, doc);
 
       if (findRef.current?.query && !skipSearchRefreshRef.current) {
         scheduleSearchRefresh();
       }
     },
     onStatus: (status) => onStatusChange(status),
+    onActiveDocument: (tabId, doc) => {
+      if (previewActive) onActiveDocumentChange?.(tabId, doc);
+    },
     onContextMenu: (position) => {
       const view = viewRef.current;
       view?.focus();
@@ -587,6 +594,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     const view = new EditorView({ state: created.state, parent: host });
     viewRef.current = view;
     callbacksRef.current.onStatus(computeEditorStatus(created.state));
+    callbacksRef.current.onActiveDocument?.(tabId, created.state.doc);
 
     const initialScroll = initialTab?.scroll;
     if (initialScroll && (initialScroll.top !== 0 || initialScroll.left !== 0)) {
@@ -661,6 +669,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     }
 
     callbacksRef.current.onStatus(computeEditorStatus(view.state));
+    callbacksRef.current.onActiveDocument?.(activeTabId, view.state.doc);
 
     if (findRef.current?.query) {
       runSearch('first');
@@ -716,6 +725,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         view.dispatch({ effects: setSearchHighlight.of(null) });
       }
       callbacksRef.current.onStatus(computeEditorStatus(view.state));
+      callbacksRef.current.onActiveDocument?.(tab.id, view.state.doc);
       view.focus();
     }
     // runSearch only depends on refs and stable state setters.

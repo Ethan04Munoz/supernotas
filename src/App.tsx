@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { Text } from '@codemirror/state';
 import { COMMANDS, type CommandId, type ResolvedCommand } from './app/commands';
 import { MessageDialog, type MessageDialogAction } from './components/MessageDialog';
+import { MarkdownPreview } from './components/MarkdownPreview';
 import { MenuBar } from './components/MenuBar';
+import { PreviewDivider } from './components/PreviewDivider';
 import { ResizeHandles } from './components/ResizeHandles';
 import { SettingsDialog } from './components/SettingsDialog';
 import { StatusBar } from './components/StatusBar';
@@ -30,6 +33,7 @@ import {
   sanitizeRecentFiles,
   suggestedSavePath,
 } from './files/paths';
+import { isMarkdownPath, PREVIEW_DISABLED_REASON } from './markdown/paths';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useMaximizedWindow } from './hooks/useMaximizedWindow';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
@@ -67,7 +71,9 @@ import {
 import { restoreSession, type RestoredSession } from './session/restore';
 import { buildSessionFile } from './session/snapshot';
 import {
+  clampPreviewWidth,
   DEFAULT_APP_SETTINGS,
+  DEFAULT_PREVIEW_WIDTH,
   normalizeSettings,
   SCHEMA_VERSION,
   type AppSettings,
@@ -80,7 +86,7 @@ import { createInitialTabsState, getActiveTab, tabsReducer } from './state/tabs'
 
 const AVAILABLE_COMMANDS = new Set<CommandId>(
   Object.values(COMMANDS)
-    .filter((command) => command.phase <= 4)
+    .filter((command) => command.phase <= 5)
     .map((command) => command.id),
 );
 
@@ -122,12 +128,21 @@ interface MessageDialogState {
   onClose: () => void;
 }
 
-interface PrintJob {
+interface PrintJobText {
   id: number;
+  mode: 'text';
   text: string;
   fontFamily: string;
   fontSize: number;
 }
+
+interface PrintJobPreview {
+  id: number;
+  mode: 'preview';
+  html: string;
+}
+
+type PrintJob = PrintJobText | PrintJobPreview;
 
 interface ClosedTabEntry {
   path: string;
@@ -161,6 +176,9 @@ export default function App() {
   const [settingsReady, setSettingsReady] = useState(false);
   const [bootReady, setBootReady] = useState(false);
   const [windowState, setWindowState] = useState<WindowState | null>(null);
+  const [previewWidth, setPreviewWidth] = useState(DEFAULT_PREVIEW_WIDTH);
+  const [previewSource, setPreviewSource] = useState({ tabId: '', text: '' });
+  const [previewHtml, setPreviewHtml] = useState('');
 
   const toastCounterRef = useRef(0);
   const printCounterRef = useRef(0);
@@ -173,6 +191,7 @@ export default function App() {
   const themeRef = useRef(theme);
   const startupModeRef = useRef(startupMode);
   const windowStateRef = useRef<WindowState | null>(windowState);
+  const previewWidthRef = useRef(previewWidth);
   const tabZoomRef = useRef(tabZoom);
   const closedTabsRef = useRef<ClosedTabEntry[]>(closedTabs);
   const openPathsRef = useRef<(paths: string[], source?: 'recent' | 'other') => Promise<void>>(
@@ -227,6 +246,10 @@ export default function App() {
   useEffect(() => {
     windowStateRef.current = windowState;
   }, [windowState]);
+
+  useEffect(() => {
+    previewWidthRef.current = previewWidth;
+  }, [previewWidth]);
 
   useEffect(() => {
     tabZoomRef.current = tabZoom;
@@ -342,6 +365,9 @@ export default function App() {
 
   const activeTab = getActiveTab(tabsState);
   const activeZoom = tabZoom[activeTab.id] ?? DEFAULT_ZOOM;
+  const markdownAvailable = isMarkdownPath(activeTab.path);
+  const previewVisible = markdownAvailable && activeTab.previewOpen;
+  const previewText = previewSource.tabId === activeTab.id ? previewSource.text : '';
 
   const changeZoom = useCallback(
     (delta: number) => {
@@ -487,6 +513,7 @@ export default function App() {
       fontFamily: editorSettingsRef.current.fontFamily,
       fontSize: editorSettingsRef.current.fontSize,
       window: windowStateRef.current,
+      previewWidth: previewWidthRef.current,
     };
   }, []);
 
@@ -948,15 +975,71 @@ export default function App() {
     dispatch({ type: 'set-tab-line-ending', tabId: tab.id, lineEnding });
   }, []);
 
+  const handlePreviewWidthChange = useCallback((width: number) => {
+    setPreviewWidth(clampPreviewWidth(width));
+  }, []);
+
+  const togglePreview = useCallback(() => {
+    const state = tabsStateRef.current;
+    const tab = state.tabs.find((candidate) => candidate.id === state.activeTabId);
+    if (!tab || !isMarkdownPath(tab.path)) return;
+    const nextOpen = !tab.previewOpen;
+    if (nextOpen) {
+      const text = editorRef.current?.getTabText(tab.id) ?? tab.documentText;
+      setPreviewSource({ tabId: tab.id, text });
+      setPreviewHtml('');
+    }
+    dispatch({ type: 'set-tab-preview-open', tabId: tab.id, open: nextOpen });
+  }, []);
+
+  const handleDocumentChange = useCallback(
+    (tabId: string, doc: Text) => {
+      markDraftChanged(tabId);
+      const state = tabsStateRef.current;
+      if (tabId !== state.activeTabId) return;
+      const tab = state.tabs.find((candidate) => candidate.id === tabId);
+      if (tab && tab.previewOpen && isMarkdownPath(tab.path)) {
+        setPreviewSource({ tabId, text: doc.toString() });
+      }
+    },
+    [markDraftChanged],
+  );
+
+  const handleActiveDocumentChange = useCallback((tabId: string, doc: Text) => {
+    setPreviewSource({ tabId, text: doc.toString() });
+  }, []);
+
+  const handlePreviewRendered = useCallback((html: string) => {
+    setPreviewHtml(html);
+  }, []);
+
+  const handleOpenExternalError = useCallback(
+    (error: unknown) => {
+      showToast(fileErrorMessage(error));
+    },
+    [showToast],
+  );
+
   const printPlainText = useCallback(() => {
     printCounterRef.current += 1;
     setPrintJob({
       id: printCounterRef.current,
+      mode: 'text',
       text: editorRef.current?.getText() ?? '',
       fontFamily: editorSettingsRef.current.fontFamily,
       fontSize: editorSettingsRef.current.fontSize,
     });
   }, []);
+
+  const printPreview = useCallback(() => {
+    if (!previewVisible) return;
+    printCounterRef.current += 1;
+    setPrintJob({
+      id: printCounterRef.current,
+      mode: 'preview',
+      html: previewHtml,
+    });
+  }, [previewHtml, previewVisible]);
 
   useEffect(() => {
     if (!printJob) return;
@@ -1032,6 +1115,9 @@ export default function App() {
         case 'file.print':
           printPlainText();
           break;
+        case 'file.printPreview':
+          printPreview();
+          break;
         case 'view.theme.system':
           setTheme('system');
           break;
@@ -1040,6 +1126,9 @@ export default function App() {
           break;
         case 'view.theme.dark':
           setTheme('dark');
+          break;
+        case 'view.preview':
+          togglePreview();
           break;
         case 'edit.find':
           editorRef.current?.openFind('find');
@@ -1081,11 +1170,13 @@ export default function App() {
       changeZoom,
       openFilesFromDialog,
       printPlainText,
+      printPreview,
       reopenClosedTab,
       requestCloseTab,
       resetZoom,
       saveActiveTab,
       showToast,
+      togglePreview,
     ],
   );
 
@@ -1096,6 +1187,19 @@ export default function App() {
         ...definition,
         enabled: AVAILABLE_COMMANDS.has(id) && (id !== 'tab.reopenClosed' || closedTabs.length > 0),
       };
+
+      if (id === 'view.preview') {
+        resolved.enabled = markdownAvailable;
+        resolved.checked = previewVisible;
+        if (!markdownAvailable) resolved.disabledReason = PREVIEW_DISABLED_REASON;
+      } else if (id === 'file.printPreview') {
+        resolved.enabled = previewVisible;
+        if (!previewVisible) {
+          resolved.disabledReason = markdownAvailable
+            ? 'Activa la vista previa de Markdown para imprimirla.'
+            : PREVIEW_DISABLED_REASON;
+        }
+      }
 
       if (definition.checkable) {
         switch (id) {
@@ -1131,6 +1235,8 @@ export default function App() {
     editorSettings.lineNumbers,
     editorSettings.statusBar,
     editorSettings.wordWrap,
+    markdownAvailable,
+    previewVisible,
     theme,
   ]);
 
@@ -1188,7 +1294,15 @@ export default function App() {
       return;
     }
     scheduleSettingsSave();
-  }, [settingsReady, theme, editorSettings, startupMode, windowState, scheduleSettingsSave]);
+  }, [
+    settingsReady,
+    theme,
+    editorSettings,
+    startupMode,
+    windowState,
+    previewWidth,
+    scheduleSettingsSave,
+  ]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -1332,6 +1446,9 @@ export default function App() {
       themeRef.current = settings.theme;
       editorSettingsRef.current = nextEditorSettings;
       startupModeRef.current = settings.startup;
+      const nextPreviewWidth = clampPreviewWidth(settings.previewWidth);
+      previewWidthRef.current = nextPreviewWidth;
+      setPreviewWidth(nextPreviewWidth);
       setTheme(settings.theme);
       setEditorSettings(nextEditorSettings);
       setStartupMode(settings.startup);
@@ -1488,10 +1605,13 @@ export default function App() {
           onClearRecent={clearRecentFiles}
           onCommand={executeCommand}
           onOpenRecent={handleOpenRecent}
+          onTogglePreview={togglePreview}
+          previewAvailable={markdownAvailable}
+          previewOpen={previewVisible}
           recentFiles={recentFiles}
         />
 
-        <main className="workspace">
+        <main className={`workspace${previewVisible ? ' workspace-with-preview' : ''}`}>
           <section
             aria-labelledby={`tab-${tabsState.activeTabId}`}
             className="editor-panel"
@@ -1502,16 +1622,38 @@ export default function App() {
             <EditorPane
               activeTabId={tabsState.activeTabId}
               dark={resolvedTheme === 'dark'}
+              onActiveDocumentChange={handleActiveDocumentChange}
               onDirtyChange={handleDirtyChange}
-              onDocumentChange={markDraftChanged}
+              onDocumentChange={handleDocumentChange}
               onSessionActivity={handleSessionActivity}
               onStatusChange={handleStatusChange}
+              previewActive={previewVisible}
               ref={editorRef}
               settings={editorSettings}
               tabs={tabsState.tabs}
               zoom={activeZoom}
             />
           </section>
+          {previewVisible ? (
+            <>
+              <PreviewDivider onChange={handlePreviewWidthChange} width={previewWidth} />
+              <section
+                aria-label="Vista previa de Markdown"
+                className="markdown-preview-panel"
+                data-testid="markdown-preview"
+                style={{ width: `${Number((previewWidth * 100).toFixed(2))}%` }}
+                tabIndex={0}
+              >
+                <MarkdownPreview
+                  key={`${activeTab.id}:${activeTab.path ?? ''}`}
+                  markdown={previewText}
+                  markdownPath={activeTab.path ?? ''}
+                  onOpenExternalError={handleOpenExternalError}
+                  onRenderedChange={handlePreviewRendered}
+                />
+              </section>
+            </>
+          ) : null}
         </main>
 
         {editorSettings.statusBar ? (
@@ -1536,9 +1678,11 @@ export default function App() {
             onChangeFontSize={(fontSize) =>
               setEditorSettings((current) => ({ ...current, fontSize }))
             }
+            onChangePreviewWidth={handlePreviewWidthChange}
             onChangeStartupMode={setStartupMode}
             onChangeTheme={setTheme}
             onClose={() => setSettingsOpen(false)}
+            previewWidth={previewWidth}
             startupMode={startupMode}
             theme={theme}
           />
@@ -1566,13 +1710,21 @@ export default function App() {
       </div>
 
       {printJob ? (
-        <pre
-          aria-hidden="true"
-          className="print-document"
-          style={{ fontFamily: printJob.fontFamily, fontSize: `${printJob.fontSize}px` }}
-        >
-          {printJob.text}
-        </pre>
+        printJob.mode === 'text' ? (
+          <pre
+            aria-hidden="true"
+            className="print-document"
+            style={{ fontFamily: printJob.fontFamily, fontSize: `${printJob.fontSize}px` }}
+          >
+            {printJob.text}
+          </pre>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="print-document print-document-preview markdown-body"
+            dangerouslySetInnerHTML={{ __html: printJob.html }}
+          />
+        )
       ) : null}
     </>
   );

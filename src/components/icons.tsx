@@ -199,3 +199,13 @@ export function ChevronDownIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function PreviewIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect height="11" rx="1.6" width="12" x="2" y="2.5" />
+      <path d="M8 3v10" />
+      <path d="M4.2 6h2.2M4.2 8.5h2.2M10 6h1.8M10 8.5h1.8" />
+    </SvgIcon>
+  );
+}
