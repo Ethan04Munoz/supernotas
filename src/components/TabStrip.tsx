@@ -216,9 +216,17 @@ export function TabStrip({
               ? `Cerrar ${tab.title} (cambios sin guardar)`
               : `Cerrar ${tab.title}`;
 
+            const title = tab.conflict
+              ? `${tab.path ?? tab.title} (el archivo cambió fuera)`
+              : tab.fileMissing
+                ? `${tab.path ?? tab.title} (archivo no encontrado)`
+                : (tab.path ?? tab.title);
+
             return (
               <div
                 className={itemClassName}
+                data-conflict={tab.conflict ? 'true' : undefined}
+                data-file-missing={tab.fileMissing ? 'true' : undefined}
                 data-tab-id={tab.id}
                 key={tab.id}
                 onAuxClick={(event) => handleAuxClick(event, tab.id)}
@@ -242,7 +250,7 @@ export function TabStrip({
                   }}
                   role="tab"
                   tabIndex={active ? 0 : -1}
-                  title={tab.path ?? tab.title}
+                  title={title}
                   type="button"
                 >
                   <span className="tab-title">{tab.title}</span>

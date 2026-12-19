@@ -4,6 +4,17 @@ import {
   type LineEnding,
   type TextEncoding,
 } from '../files/encodings';
+import type { FileFingerprint } from '../files/fingerprint';
+
+export interface TabCursor {
+  anchor: number;
+  head: number;
+}
+
+export interface TabScroll {
+  top: number;
+  left: number;
+}
 
 export interface Tab {
   id: string;
@@ -18,6 +29,13 @@ export interface Tab {
   /** LF-normalized text loaded from disk, consumed by the editor on loadRevision changes. */
   documentText: string;
   loadRevision: number;
+  /** Known saved version of the document; null for untitled documents without a baseline. */
+  baselineText: string | null;
+  savedFingerprint: FileFingerprint | null;
+  conflict: boolean;
+  fileMissing: boolean;
+  cursor: TabCursor;
+  scroll: TabScroll;
 }
 
 export interface TabsState {
@@ -32,6 +50,7 @@ export interface OpenDocumentPayload {
   encoding: TextEncoding;
   lineEnding: LineEnding;
   text: string;
+  fingerprint?: FileFingerprint | null;
 }
 
 export type TabsAction =
@@ -56,6 +75,13 @@ export type TabsAction =
       encoding: TextEncoding;
       lineEnding: LineEnding;
       contentDirty: boolean;
+      savedFingerprint?: FileFingerprint | null;
+    }
+  | {
+      type: 'restore-session';
+      tabs: Tab[];
+      activeTabId: string;
+      nextTabNumber: number;
     };
 
 export function untitledTitle(number: number): string {
@@ -75,7 +101,7 @@ function normalizeTab(tab: Tab): Tab {
   return tab.dirty === dirty ? tab : { ...tab, dirty };
 }
 
-function createUntitledTab(number: number): Tab {
+export function createUntitledTab(number: number): Tab {
   return {
     id: `tab-${number}`,
     title: untitledTitle(number),
@@ -88,6 +114,12 @@ function createUntitledTab(number: number): Tab {
     contentDirty: false,
     documentText: '',
     loadRevision: 0,
+    baselineText: null,
+    savedFingerprint: null,
+    conflict: false,
+    fileMissing: false,
+    cursor: { anchor: 0, head: 0 },
+    scroll: { top: 0, left: 0 },
   };
 }
 
@@ -187,6 +219,12 @@ function loadedTab(tab: Tab, document: OpenDocumentPayload): Tab {
     dirty: false,
     documentText: document.text,
     loadRevision: tab.loadRevision + 1,
+    baselineText: document.text,
+    savedFingerprint: document.fingerprint ?? null,
+    conflict: false,
+    fileMissing: false,
+    cursor: { anchor: 0, head: 0 },
+    scroll: { top: 0, left: 0 },
   };
 }
 
@@ -305,6 +343,9 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         savedLineEnding: action.lineEnding,
         contentDirty: action.contentDirty,
         dirty: false,
+        savedFingerprint: action.savedFingerprint ?? tab.savedFingerprint ?? null,
+        conflict: false,
+        fileMissing: false,
       };
       const normalized = normalizeTab(updated);
       return {
@@ -312,6 +353,18 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         tabs: state.tabs.map((candidate) =>
           candidate.id === action.tabId ? normalized : candidate,
         ),
+      };
+    }
+
+    case 'restore-session': {
+      if (action.tabs.length === 0) return state;
+      const activeTabId = action.tabs.some((tab) => tab.id === action.activeTabId)
+        ? action.activeTabId
+        : action.tabs[0].id;
+      return {
+        tabs: action.tabs.map(normalizeTab),
+        activeTabId,
+        nextTabNumber: Math.max(2, Math.trunc(action.nextTabNumber)),
       };
     }
 

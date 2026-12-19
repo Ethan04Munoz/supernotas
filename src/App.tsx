@@ -21,6 +21,7 @@ import {
 import { EMPTY_EDITOR_STATUS, type EditorStatus } from './editor/status';
 import { canEncodeWindows1252, type LineEnding, type TextEncoding } from './files/encodings';
 import { fileErrorCode, fileErrorMessage } from './files/errors';
+import { sameFingerprint, type FileFingerprint } from './files/fingerprint';
 import {
   addRecentFile,
   areSamePath,
@@ -33,28 +34,53 @@ import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { useMaximizedWindow } from './hooks/useMaximizedWindow';
 import { useResolvedTheme } from './hooks/useResolvedTheme';
 import {
+  applyWindowBounds,
+  clearSession,
   closeWindow,
+  destroyWindow,
+  getFileFingerprint,
   getRecentFiles,
   getStartupFiles,
+  getWindowBounds,
   listSystemFonts,
+  loadSession,
+  loadSettings,
   minimizeWindow,
+  onCloseRequested,
   onFileDrop,
   onSecondInstanceOpen,
+  onWindowMoved,
+  onWindowResized,
   pickOpenFiles,
   pickSaveFile,
   printWindow,
   readDocument,
+  saveDraft,
+  saveSession,
+  saveSettings,
   setRecentFiles,
   toggleMaximizeWindow,
   writeDocument,
   type ThemePreference,
   type Unlisten,
 } from './lib/platform';
+import { restoreSession, type RestoredSession } from './session/restore';
+import { buildSessionFile } from './session/snapshot';
+import {
+  DEFAULT_APP_SETTINGS,
+  normalizeSettings,
+  SCHEMA_VERSION,
+  type AppSettings,
+  type SessionBundle,
+  type SessionFile,
+  type StartupMode,
+  type WindowState,
+} from './session/types';
 import { createInitialTabsState, getActiveTab, tabsReducer } from './state/tabs';
 
 const AVAILABLE_COMMANDS = new Set<CommandId>(
   Object.values(COMMANDS)
-    .filter((command) => command.phase <= 3)
+    .filter((command) => command.phase <= 4)
     .map((command) => command.id),
 );
 
@@ -76,6 +102,19 @@ const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   fontSize: DEFAULT_FONT_SIZE,
 };
 
+interface DialogActionDefinition {
+  label: string;
+  value: string;
+  primary?: boolean;
+}
+
+interface DialogRequest {
+  title: string;
+  message: string;
+  actions: DialogActionDefinition[];
+  cancelValue?: string;
+}
+
 interface MessageDialogState {
   title: string;
   message: string;
@@ -90,11 +129,24 @@ interface PrintJob {
   fontSize: number;
 }
 
+interface ClosedTabEntry {
+  path: string;
+}
+
+interface SaveResult {
+  outcome: 'saved' | 'cancelled' | 'failed';
+  path?: string;
+}
+
 const TOAST_DURATION_MS = 2600;
+const SESSION_DEBOUNCE_MS = 500;
+const SETTINGS_DEBOUNCE_MS = 300;
+const MAX_CLOSED_TABS = 10;
 
 export default function App() {
   const [tabsState, dispatch] = useReducer(tabsReducer, undefined, createInitialTabsState);
   const [theme, setTheme] = useState<ThemePreference>('system');
+  const [startupMode, setStartupMode] = useState<StartupMode>('continue');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
@@ -105,20 +157,49 @@ export default function App() {
   const [messageDialog, setMessageDialog] = useState<MessageDialogState | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
+  const [closedTabs, setClosedTabs] = useState<ClosedTabEntry[]>([]);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [bootReady, setBootReady] = useState(false);
+  const [windowState, setWindowState] = useState<WindowState | null>(null);
 
   const toastCounterRef = useRef(0);
   const printCounterRef = useRef(0);
   const fileBusyRef = useRef(false);
+  const closeInProgressRef = useRef(false);
   const editorRef = useRef<EditorPaneHandle>(null);
   const tabsStateRef = useRef(tabsState);
   const recentFilesRef = useRef(recentFiles);
   const editorSettingsRef = useRef(editorSettings);
+  const themeRef = useRef(theme);
+  const startupModeRef = useRef(startupMode);
+  const windowStateRef = useRef<WindowState | null>(windowState);
+  const tabZoomRef = useRef(tabZoom);
+  const closedTabsRef = useRef<ClosedTabEntry[]>(closedTabs);
   const openPathsRef = useRef<(paths: string[], source?: 'recent' | 'other') => Promise<void>>(
     async () => undefined,
   );
-  const saveTabRef = useRef<
-    (tabId: string, saveAs: boolean, encodingOverride?: TextEncoding, forcedPath?: string) => void
-  >(() => undefined);
+  const performCloseRef = useRef<(options?: { emptySession?: boolean }) => Promise<void>>(
+    async () => undefined,
+  );
+  const dialogResolveRef = useRef<((value: string) => void) | null>(null);
+
+  const settingsReadyRef = useRef(false);
+  const skipInitialSettingsSaveRef = useRef(false);
+  const settingsTimerRef = useRef<number | null>(null);
+  const settingsSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  const sessionBootDoneRef = useRef(false);
+  const bootReadyRef = useRef(false);
+  const pendingPathsRef = useRef<string[]>([]);
+  const sessionTimerRef = useRef<number | null>(null);
+  const sessionSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const draftVersionsRef = useRef(new Map<string, number>());
+  const draftSavedVersionsRef = useRef(new Map<string, number>());
+  const draftLoadRevisionsRef = useRef(new Map<string, number>());
+  const prevSessionTabsRef = useRef<{ ids: string[]; activeTabId: string }>({
+    ids: [],
+    activeTabId: '',
+  });
 
   const resolvedTheme = useResolvedTheme(theme);
   const maximized = useMaximizedWindow();
@@ -135,19 +216,67 @@ export default function App() {
     editorSettingsRef.current = editorSettings;
   }, [editorSettings]);
 
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    startupModeRef.current = startupMode;
+  }, [startupMode]);
+
+  useEffect(() => {
+    windowStateRef.current = windowState;
+  }, [windowState]);
+
+  useEffect(() => {
+    tabZoomRef.current = tabZoom;
+  }, [tabZoom]);
+
+  useEffect(() => {
+    closedTabsRef.current = closedTabs;
+  }, [closedTabs]);
+
   const showToast = useCallback((message: string) => {
     toastCounterRef.current += 1;
     setToast({ id: toastCounterRef.current, message });
   }, []);
 
-  const showAlert = useCallback((title: string, message: string) => {
-    setMessageDialog({
-      title,
-      message,
-      actions: [{ label: 'Aceptar', primary: true, onAction: () => setMessageDialog(null) }],
-      onClose: () => setMessageDialog(null),
+  const askDialog = useCallback((request: DialogRequest): Promise<string> => {
+    return new Promise((resolve) => {
+      if (dialogResolveRef.current) {
+        const previous = dialogResolveRef.current;
+        dialogResolveRef.current = null;
+        previous(request.cancelValue ?? 'cancel');
+      }
+      dialogResolveRef.current = resolve;
+      const finish = (value: string) => {
+        if (dialogResolveRef.current === resolve) dialogResolveRef.current = null;
+        setMessageDialog(null);
+        resolve(value);
+      };
+      setMessageDialog({
+        title: request.title,
+        message: request.message,
+        actions: request.actions.map((action) => ({
+          label: action.label,
+          primary: action.primary,
+          onAction: () => finish(action.value),
+        })),
+        onClose: () => finish(request.cancelValue ?? 'cancel'),
+      });
     });
   }, []);
+
+  const showAlert = useCallback(
+    (title: string, message: string) => {
+      void askDialog({
+        title,
+        message,
+        actions: [{ label: 'Aceptar', value: 'ok', primary: true }],
+      });
+    },
+    [askDialog],
+  );
 
   const updateRecents = useCallback((updater: (files: string[]) => string[]) => {
     const next = sanitizeRecentFiles(updater(recentFilesRef.current));
@@ -288,6 +417,7 @@ export default function App() {
               encoding: loaded.encoding,
               lineEnding: loaded.lineEnding,
               text: loaded.text,
+              fingerprint: loaded.fingerprint ?? null,
             },
           });
           rememberRecent(loaded.path);
@@ -346,96 +476,321 @@ export default function App() {
     updateRecents(() => []);
   }, [updateRecents]);
 
-  const saveTabWithEncoding = useCallback(
-    async (
-      tabId: string,
-      saveAs: boolean,
-      encodingOverride?: TextEncoding,
-      forcedPath?: string,
-    ) => {
-      if (fileBusyRef.current) return;
+  const buildSettings = useCallback((): AppSettings => {
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      startup: startupModeRef.current,
+      theme: themeRef.current,
+      wordWrap: editorSettingsRef.current.wordWrap,
+      lineNumbers: editorSettingsRef.current.lineNumbers,
+      statusBar: editorSettingsRef.current.statusBar,
+      fontFamily: editorSettingsRef.current.fontFamily,
+      fontSize: editorSettingsRef.current.fontSize,
+      window: windowStateRef.current,
+    };
+  }, []);
 
-      const tab = tabsStateRef.current.tabs.find((candidate) => candidate.id === tabId);
-      if (!tab) return;
+  const scheduleSettingsSave = useCallback(() => {
+    if (!settingsReadyRef.current) return;
+    if (settingsTimerRef.current !== null) window.clearTimeout(settingsTimerRef.current);
+    settingsTimerRef.current = window.setTimeout(() => {
+      settingsTimerRef.current = null;
+      const run = () => saveSettings(buildSettings()).catch(() => undefined);
+      const task = settingsSaveChainRef.current.then(run, run);
+      settingsSaveChainRef.current = task;
+    }, SETTINGS_DEBOUNCE_MS);
+  }, [buildSettings]);
 
-      const text = editorRef.current?.getText() ?? '';
-      const encoding = encodingOverride ?? tab.encoding;
-      const lineEnding = tab.lineEnding;
+  const flushSettingsNow = useCallback(async () => {
+    if (settingsTimerRef.current !== null) {
+      window.clearTimeout(settingsTimerRef.current);
+      settingsTimerRef.current = null;
+    }
+    if (!settingsReadyRef.current) return;
+    const run = () => saveSettings(buildSettings());
+    const task = settingsSaveChainRef.current.then(run, run);
+    settingsSaveChainRef.current = task.catch(() => undefined);
+    await task;
+  }, [buildSettings]);
 
-      if (encoding === 'windows-1252' && !canEncodeWindows1252(text)) {
-        setMessageDialog({
-          title: 'Guardar en ANSI',
-          message:
-            'El documento contiene caracteres que ANSI (Windows-1252) no puede representar. Guárdalo como UTF-8 para no perder datos.',
-          actions: [
-            {
-              label: 'Guardar en UTF-8',
-              primary: true,
-              onAction: () => {
-                setMessageDialog(null);
-                saveTabRef.current(tabId, saveAs, 'utf-8', forcedPath);
-              },
-            },
-            { label: 'Cancelar', onAction: () => setMessageDialog(null) },
-          ],
-          onClose: () => setMessageDialog(null),
-        });
-        return;
+  const captureWindowBounds = useCallback(async () => {
+    try {
+      const bounds = await getWindowBounds();
+      if (!bounds) return null;
+      const previous = windowStateRef.current;
+      const next: WindowState = bounds.maximized
+        ? previous
+          ? { ...previous, maximized: true }
+          : bounds
+        : bounds;
+      if (
+        previous &&
+        previous.x === next.x &&
+        previous.y === next.y &&
+        previous.width === next.width &&
+        previous.height === next.height &&
+        previous.maximized === next.maximized
+      ) {
+        return previous;
       }
+      windowStateRef.current = next;
+      setWindowState(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const buildSessionFileNow = useCallback((emptyTabs = false): SessionFile => {
+    const state = tabsStateRef.current;
+    const getView = (tabId: string) => {
+      const live = editorRef.current?.getTabViewSnapshot(tabId);
+      if (live) return live;
+      const tab = state.tabs.find((candidate) => candidate.id === tabId);
+      return {
+        text: tab?.documentText ?? '',
+        cursor: tab?.cursor ?? { anchor: 0, head: 0 },
+        scroll: tab?.scroll ?? { top: 0, left: 0 },
+      };
+    };
+    return buildSessionFile({
+      tabs: state.tabs,
+      activeTabId: state.activeTabId,
+      nextTabNumber: state.nextTabNumber,
+      tabZoom: tabZoomRef.current,
+      getView,
+      empty: emptyTabs,
+    });
+  }, []);
+
+  const performSessionSave = useCallback(
+    async (options?: { emptyTabs?: boolean }) => {
+      if (!sessionBootDoneRef.current && !options?.emptyTabs) return;
+      const state = tabsStateRef.current;
+      const tabsToWrite = options?.emptyTabs ? [] : state.tabs;
+
+      if (!options?.emptyTabs) {
+        const captured: Array<{ tabId: string; version: number; text: string }> = [];
+        for (const tab of tabsToWrite) {
+          const version = draftVersionsRef.current.get(tab.id) ?? 1;
+          const savedVersion = draftSavedVersionsRef.current.get(tab.id) ?? 0;
+          if (version !== savedVersion) {
+            const text = editorRef.current?.getTabText(tab.id) ?? tab.documentText;
+            captured.push({ tabId: tab.id, version, text });
+          }
+        }
+        for (const entry of captured) {
+          await saveDraft(entry.tabId, entry.text);
+          draftSavedVersionsRef.current.set(entry.tabId, entry.version);
+        }
+      }
+
+      const sessionFile = buildSessionFileNow(Boolean(options?.emptyTabs));
+      await saveSession(sessionFile);
+
+      const ids = new Set(tabsToWrite.map((tab) => tab.id));
+      for (const id of Array.from(draftVersionsRef.current.keys())) {
+        if (ids.has(id)) continue;
+        draftVersionsRef.current.delete(id);
+        draftSavedVersionsRef.current.delete(id);
+        draftLoadRevisionsRef.current.delete(id);
+      }
+    },
+    [buildSessionFileNow],
+  );
+
+  const flushSession = useCallback(
+    (options?: { emptyTabs?: boolean }) => {
+      if (sessionTimerRef.current !== null) {
+        window.clearTimeout(sessionTimerRef.current);
+        sessionTimerRef.current = null;
+      }
+      const run = () => performSessionSave(options);
+      const task = sessionSaveChainRef.current.then(run, run);
+      sessionSaveChainRef.current = task.catch(() => undefined);
+      return task;
+    },
+    [performSessionSave],
+  );
+
+  const scheduleSessionSave = useCallback(() => {
+    if (!sessionBootDoneRef.current) return;
+    if (sessionTimerRef.current !== null) window.clearTimeout(sessionTimerRef.current);
+    sessionTimerRef.current = window.setTimeout(() => {
+      sessionTimerRef.current = null;
+      void flushSession().catch(() => undefined);
+    }, SESSION_DEBOUNCE_MS);
+  }, [flushSession]);
+
+  const markDraftChanged = useCallback(
+    (tabId: string) => {
+      const current = draftVersionsRef.current.get(tabId) ?? 1;
+      draftVersionsRef.current.set(tabId, current + 1);
+      scheduleSessionSave();
+    },
+    [scheduleSessionSave],
+  );
+
+  const saveTab = useCallback(
+    async (tabId: string, options: { saveAs?: boolean } = {}): Promise<SaveResult> => {
+      if (fileBusyRef.current) return { outcome: 'failed' };
+      const initialTab = tabsStateRef.current.tabs.find((candidate) => candidate.id === tabId);
+      if (!initialTab) return { outcome: 'failed' };
 
       fileBusyRef.current = true;
       try {
-        let path = forcedPath ?? tab.path;
-        const mustPickPath = !forcedPath && (saveAs || !path);
-        if (mustPickPath) {
-          const chosen = await pickSaveFile(suggestedSavePath(tab.path, tab.title));
-          if (!chosen) return;
-          path = chosen;
+        const text = editorRef.current?.getTabText(tabId) ?? initialTab.documentText;
+        let encoding: TextEncoding = initialTab.encoding;
+        const lineEnding: LineEnding = initialTab.lineEnding;
+
+        if (encoding === 'windows-1252' && !canEncodeWindows1252(text)) {
+          const choice = await askDialog({
+            title: 'Guardar en ANSI',
+            message:
+              'El documento contiene caracteres que ANSI (Windows-1252) no puede representar. Guárdalo como UTF-8 para no perder datos.',
+            actions: [
+              { label: 'Guardar en UTF-8', value: 'utf8', primary: true },
+              { label: 'Cancelar', value: 'cancel' },
+            ],
+            cancelValue: 'cancel',
+          });
+          if (choice !== 'utf8') return { outcome: 'cancelled' };
+          encoding = 'utf-8';
         }
-        if (!path) return;
+
+        let saveAs = Boolean(options.saveAs);
+        let path: string | null = !saveAs && initialTab.path ? initialTab.path : null;
+        let pickedWithDialog = false;
+        let forceOverwrite = false;
+
+        while (true) {
+          if (saveAs || !path) {
+            let chosen: string | null;
+            try {
+              chosen = await pickSaveFile(suggestedSavePath(initialTab.path, initialTab.title));
+            } catch (error) {
+              showToast(fileErrorMessage(error));
+              return { outcome: 'failed' };
+            }
+            if (!chosen) return { outcome: 'cancelled' };
+            path = chosen;
+            pickedWithDialog = true;
+            saveAs = false;
+            break;
+          }
+
+          const currentTab =
+            tabsStateRef.current.tabs.find((candidate) => candidate.id === tabId) ?? initialTab;
+          if (currentTab.fileMissing) {
+            showToast('El archivo ya no existe. Elige un nuevo destino para guardarlo.');
+            saveAs = true;
+            path = null;
+            continue;
+          }
+
+          if (
+            !forceOverwrite &&
+            initialTab.savedFingerprint &&
+            initialTab.path &&
+            areSamePath(path, initialTab.path)
+          ) {
+            let currentFingerprint: FileFingerprint;
+            try {
+              currentFingerprint = await getFileFingerprint(path);
+            } catch (error) {
+              if (fileErrorCode(error) === 'notFound') {
+                showToast('El archivo ya no existe. Elige un nuevo destino para guardarlo.');
+                saveAs = true;
+                path = null;
+                continue;
+              }
+              showAlert(
+                'No se pudo guardar el archivo',
+                `${fileTitleFromPath(path)}: ${fileErrorMessage(error)}`,
+              );
+              return { outcome: 'failed' };
+            }
+
+            if (
+              currentTab.conflict ||
+              !sameFingerprint(initialTab.savedFingerprint, currentFingerprint)
+            ) {
+              const choice = await askDialog({
+                title: 'El archivo cambió fuera',
+                message: `El archivo «${initialTab.title}» cambió fuera de SuperNotas. ¿Quieres sobrescribir el archivo con el contenido actual, guardarlo con otro nombre o cancelar?`,
+                actions: [
+                  { label: 'Sobrescribir', value: 'overwrite' },
+                  { label: 'Guardar como…', value: 'saveAs', primary: true },
+                  { label: 'Cancelar', value: 'cancel' },
+                ],
+                cancelValue: 'cancel',
+              });
+              if (choice === 'cancel') return { outcome: 'cancelled' };
+              if (choice === 'overwrite') {
+                forceOverwrite = true;
+              } else {
+                saveAs = true;
+                path = null;
+                continue;
+              }
+            }
+          }
+          break;
+        }
+
+        if (!path) return { outcome: 'cancelled' };
 
         const conflict = tabsStateRef.current.tabs.find(
           (candidate) => candidate.id !== tabId && areSamePath(candidate.path, path),
         );
         if (conflict) {
           showAlert(
-            mustPickPath ? 'Guardar como' : 'Guardar',
+            pickedWithDialog || options.saveAs || initialTab.path === null
+              ? 'Guardar como'
+              : 'Guardar',
             `La ruta ya está abierta en otra pestaña («${conflict.title}»).`,
           );
-          return;
+          return { outcome: 'failed' };
         }
 
+        let writeResult: FileFingerprint | undefined;
         try {
-          await writeDocument(path, text, encoding, lineEnding);
+          writeResult = await writeDocument(path, text, encoding, lineEnding);
         } catch (error) {
           if (fileErrorCode(error) === 'ansiUnrepresentable') {
-            setMessageDialog({
+            const choice = await askDialog({
               title: 'Guardar en ANSI',
               message:
                 'El documento contiene caracteres que ANSI (Windows-1252) no puede representar. Guárdalo como UTF-8 para no perder datos.',
               actions: [
-                {
-                  label: 'Guardar en UTF-8',
-                  primary: true,
-                  onAction: () => {
-                    setMessageDialog(null);
-                    saveTabRef.current(tabId, false, 'utf-8', path);
-                  },
-                },
-                { label: 'Cancelar', onAction: () => setMessageDialog(null) },
+                { label: 'Guardar en UTF-8', value: 'utf8', primary: true },
+                { label: 'Cancelar', value: 'cancel' },
               ],
-              onClose: () => setMessageDialog(null),
+              cancelValue: 'cancel',
             });
-            return;
+            if (choice !== 'utf8') return { outcome: 'cancelled' };
+            encoding = 'utf-8';
+            try {
+              writeResult = await writeDocument(path, text, encoding, lineEnding);
+            } catch (retryError) {
+              showAlert(
+                'No se pudo guardar el archivo',
+                `${fileTitleFromPath(path)}: ${fileErrorMessage(retryError)}`,
+              );
+              return { outcome: 'failed' };
+            }
+          } else {
+            showAlert(
+              'No se pudo guardar el archivo',
+              `${fileTitleFromPath(path)}: ${fileErrorMessage(error)}`,
+            );
+            return { outcome: 'failed' };
           }
-          showAlert(
-            'No se pudo guardar el archivo',
-            `${fileTitleFromPath(path)}: ${fileErrorMessage(error)}`,
-          );
-          return;
         }
 
         const contentDirty = editorRef.current?.markSaved(tabId, text) ?? false;
+        const savedFingerprint =
+          writeResult && typeof writeResult === 'object' ? writeResult : null;
         dispatch({
           type: 'mark-tab-saved',
           tabId,
@@ -444,71 +799,149 @@ export default function App() {
           encoding,
           lineEnding,
           contentDirty,
+          savedFingerprint,
         });
         rememberRecent(path);
-        editorRef.current?.focus();
-      } catch (error) {
-        showToast(fileErrorMessage(error));
+        if (tabId === tabsStateRef.current.activeTabId) editorRef.current?.focus();
+        return { outcome: 'saved', path };
       } finally {
         fileBusyRef.current = false;
       }
     },
-    [rememberRecent, showAlert, showToast],
+    [askDialog, rememberRecent, showAlert, showToast],
   );
-
-  useEffect(() => {
-    saveTabRef.current = (
-      tabId: string,
-      saveAs: boolean,
-      encodingOverride?: TextEncoding,
-      forcedPath?: string,
-    ) => {
-      void saveTabWithEncoding(tabId, saveAs, encodingOverride, forcedPath);
-    };
-  }, [saveTabWithEncoding]);
 
   const saveActiveTab = useCallback(
     (saveAs: boolean) => {
       const tab = getActiveTab(tabsStateRef.current);
-      void saveTabWithEncoding(tab.id, saveAs);
+      void saveTab(tab.id, { saveAs });
     },
-    [saveTabWithEncoding],
+    [saveTab],
   );
 
-  const handleEncodingChange = useCallback((encoding: TextEncoding) => {
-    const tab = getActiveTab(tabsStateRef.current);
-    if (tab.encoding === encoding) return;
+  const performClose = useCallback(
+    async (options: { emptySession?: boolean } = {}) => {
+      if (closeInProgressRef.current) return;
+      closeInProgressRef.current = true;
+      try {
+        await captureWindowBounds();
+        await flushSettingsNow();
+        await flushSession(options.emptySession ? { emptyTabs: true } : undefined);
+        await destroyWindow();
+      } catch (error) {
+        closeInProgressRef.current = false;
+        const choice = await askDialog({
+          title: 'No se pudo guardar la sesión',
+          message: `No se pudo guardar la sesión: ${fileErrorMessage(error)} Puedes reintentar o cerrar de todos modos.`,
+          actions: [
+            { label: 'Reintentar', value: 'retry', primary: true },
+            { label: 'Cerrar de todos modos', value: 'force' },
+          ],
+          cancelValue: 'cancel',
+        });
+        if (choice === 'retry') {
+          await performCloseRef.current(options);
+        } else if (choice === 'force') {
+          try {
+            await destroyWindow();
+          } catch (destroyError) {
+            showToast(fileErrorMessage(destroyError));
+          }
+        }
+        return;
+      }
+      closeInProgressRef.current = false;
+    },
+    [askDialog, captureWindowBounds, flushSession, flushSettingsNow, showToast],
+  );
 
-    const text = editorRef.current?.getText() ?? '';
-    if (encoding === 'windows-1252' && !canEncodeWindows1252(text)) {
-      setMessageDialog({
-        title: 'Codificación ANSI',
-        message:
-          'Algunos caracteres del documento no se pueden representar en ANSI (Windows-1252). Puedes usar UTF-8 para no perderlos.',
-        actions: [
-          {
-            label: 'Usar UTF-8',
-            primary: true,
-            onAction: () => {
-              setMessageDialog(null);
-              dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding: 'utf-8' });
-            },
-          },
-          {
-            label: 'Mantener ANSI',
-            onAction: () => {
-              setMessageDialog(null);
-              dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding: 'windows-1252' });
-            },
-          },
-        ],
-        onClose: () => setMessageDialog(null),
-      });
-      return;
-    }
+  useEffect(() => {
+    performCloseRef.current = performClose;
+  }, [performClose]);
 
-    dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding });
+  const requestCloseTab = useCallback(
+    async (tabId: string) => {
+      const state = tabsStateRef.current;
+      const tab = state.tabs.find((candidate) => candidate.id === tabId);
+      if (!tab) return;
+      const isLast = state.tabs.length === 1;
+      let closedPath = tab.path;
+
+      if (tab.dirty) {
+        const choice = await askDialog({
+          title: 'Cerrar pestaña',
+          message: `¿Quieres guardar los cambios de «${tab.title}» antes de cerrarla?`,
+          actions: [
+            { label: 'Guardar', value: 'save', primary: true },
+            { label: 'No guardar', value: 'discard' },
+            { label: 'Cancelar', value: 'cancel' },
+          ],
+          cancelValue: 'cancel',
+        });
+        if (choice === 'cancel') return;
+        if (choice === 'save') {
+          const result = await saveTab(tabId, {});
+          if (result.outcome !== 'saved') return;
+          closedPath = result.path ?? closedPath;
+        }
+      }
+
+      if (isLast) {
+        await performCloseRef.current({ emptySession: true });
+        return;
+      }
+
+      if (closedPath) {
+        const nextClosed = [...closedTabsRef.current, { path: closedPath }].slice(-MAX_CLOSED_TABS);
+        closedTabsRef.current = nextClosed;
+        setClosedTabs(nextClosed);
+      }
+      dispatch({ type: 'close-tab', tabId });
+    },
+    [askDialog, saveTab],
+  );
+
+  const reopenClosedTab = useCallback(async () => {
+    const stack = closedTabsRef.current;
+    const last = stack[stack.length - 1];
+    if (!last) return;
+    const next = stack.slice(0, -1);
+    closedTabsRef.current = next;
+    setClosedTabs(next);
+    await openPathsRef.current([last.path]);
   }, []);
+
+  const handleEncodingChange = useCallback(
+    (encoding: TextEncoding) => {
+      const tab = getActiveTab(tabsStateRef.current);
+      if (tab.encoding === encoding) return;
+
+      const text = editorRef.current?.getTabText(tab.id) ?? tab.documentText;
+      if (encoding === 'windows-1252' && !canEncodeWindows1252(text)) {
+        void (async () => {
+          const choice = await askDialog({
+            title: 'Codificación ANSI',
+            message:
+              'Algunos caracteres del documento no se pueden representar en ANSI (Windows-1252). Puedes usar UTF-8 para no perderlos.',
+            actions: [
+              { label: 'Usar UTF-8', value: 'utf8', primary: true },
+              { label: 'Mantener ANSI', value: 'ansi' },
+            ],
+            cancelValue: 'cancel',
+          });
+          if (choice === 'utf8') {
+            dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding: 'utf-8' });
+          } else if (choice === 'ansi') {
+            dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding: 'windows-1252' });
+          }
+        })();
+        return;
+      }
+
+      dispatch({ type: 'set-tab-encoding', tabId: tab.id, encoding });
+    },
+    [askDialog],
+  );
 
   const handleLineEndingChange = useCallback((lineEnding: LineEnding) => {
     const tab = getActiveTab(tabsStateRef.current);
@@ -543,7 +976,10 @@ export default function App() {
           dispatch({ type: 'new-tab' });
           break;
         case 'tab.close':
-          dispatch({ type: 'close-active-tab' });
+          void requestCloseTab(tabsStateRef.current.activeTabId);
+          break;
+        case 'tab.reopenClosed':
+          void reopenClosedTab();
           break;
         case 'tab.next':
           dispatch({ type: 'next-tab' });
@@ -641,7 +1077,16 @@ export default function App() {
         }
       }
     },
-    [changeZoom, openFilesFromDialog, printPlainText, resetZoom, saveActiveTab, showToast],
+    [
+      changeZoom,
+      openFilesFromDialog,
+      printPlainText,
+      reopenClosedTab,
+      requestCloseTab,
+      resetZoom,
+      saveActiveTab,
+      showToast,
+    ],
   );
 
   const commands = useMemo(() => {
@@ -649,7 +1094,7 @@ export default function App() {
       const definition = COMMANDS[id];
       const resolved: ResolvedCommand = {
         ...definition,
-        enabled: AVAILABLE_COMMANDS.has(id),
+        enabled: AVAILABLE_COMMANDS.has(id) && (id !== 'tab.reopenClosed' || closedTabs.length > 0),
       };
 
       if (definition.checkable) {
@@ -681,30 +1126,143 @@ export default function App() {
     });
 
     return Object.fromEntries(entries) as Record<CommandId, ResolvedCommand>;
-  }, [editorSettings.lineNumbers, editorSettings.statusBar, editorSettings.wordWrap, theme]);
+  }, [
+    closedTabs.length,
+    editorSettings.lineNumbers,
+    editorSettings.statusBar,
+    editorSettings.wordWrap,
+    theme,
+  ]);
 
   useAppShortcuts(commands, executeCommand, settingsOpen || messageDialog !== null);
 
   useEffect(() => {
+    if (!sessionBootDoneRef.current) {
+      prevSessionTabsRef.current = {
+        ids: tabsState.tabs.map((tab) => tab.id),
+        activeTabId: tabsState.activeTabId,
+      };
+      return;
+    }
+    const ids = tabsState.tabs.map((tab) => tab.id);
+    const previous = prevSessionTabsRef.current;
+    const removed = previous.ids.some((id) => !ids.includes(id));
+    const activeChanged = previous.activeTabId !== tabsState.activeTabId;
+    prevSessionTabsRef.current = { ids, activeTabId: tabsState.activeTabId };
+    if (removed || activeChanged) {
+      void flushSession().catch(() => undefined);
+    } else {
+      scheduleSessionSave();
+    }
+  }, [tabsState, flushSession, scheduleSessionSave]);
+
+  useEffect(() => {
+    for (const tab of tabsState.tabs) {
+      const previousRevision = draftLoadRevisionsRef.current.get(tab.id);
+      if (
+        sessionBootDoneRef.current &&
+        previousRevision !== undefined &&
+        previousRevision !== tab.loadRevision
+      ) {
+        const current = draftVersionsRef.current.get(tab.id) ?? 1;
+        draftVersionsRef.current.set(tab.id, current + 1);
+      }
+      draftLoadRevisionsRef.current.set(tab.id, tab.loadRevision);
+    }
+  }, [tabsState]);
+
+  useEffect(() => {
+    if (!sessionBootDoneRef.current) return;
+    scheduleSessionSave();
+  }, [status, scheduleSessionSave]);
+
+  useEffect(() => {
+    if (!sessionBootDoneRef.current) return;
+    scheduleSessionSave();
+  }, [tabZoom, scheduleSessionSave]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    if (skipInitialSettingsSaveRef.current) {
+      skipInitialSettingsSaveRef.current = false;
+      return;
+    }
+    scheduleSettingsSave();
+  }, [settingsReady, theme, editorSettings, startupMode, windowState, scheduleSettingsSave]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
     let disposed = false;
-    let unlistenSecond: Unlisten | undefined;
-    let unlistenDrop: Unlisten | undefined;
+    let unlistenMove: Unlisten | undefined;
+    let unlistenResize: Unlisten | undefined;
 
-    void getStartupFiles()
-      .then((paths) => {
-        if (!disposed && paths.length > 0) void openPathsRef.current(paths);
-      })
-      .catch(() => undefined);
-
-    void onSecondInstanceOpen((payload) => {
-      if (!disposed && payload.files.length > 0) void openPathsRef.current(payload.files);
+    void captureWindowBounds();
+    void onWindowMoved(() => {
+      if (!disposed) void captureWindowBounds();
     })
       .then((stopListening) => {
         if (disposed) stopListening();
-        else unlistenSecond = stopListening;
+        else unlistenMove = stopListening;
+      })
+      .catch(() => undefined);
+    void onWindowResized(() => {
+      if (!disposed) void captureWindowBounds();
+    })
+      .then((stopListening) => {
+        if (disposed) stopListening();
+        else unlistenResize = stopListening;
       })
       .catch(() => undefined);
 
+    return () => {
+      disposed = true;
+      unlistenMove?.();
+      unlistenResize?.();
+    };
+  }, [settingsReady, captureWindowBounds]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlistenClose: Unlisten | undefined;
+
+    void onCloseRequested(() => {
+      if (disposed) return;
+      void performCloseRef.current({});
+    })
+      .then((stopListening) => {
+        if (disposed) stopListening();
+        else unlistenClose = stopListening;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      disposed = true;
+      unlistenClose?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    const queueOrOpen = (paths: string[]) => {
+      if (paths.length === 0) return;
+      if (!bootReadyRef.current) {
+        pendingPathsRef.current.push(...paths);
+        return;
+      }
+      void openPathsRef.current(paths);
+    };
+
+    let secondUnlisten: Unlisten | undefined;
+    void onSecondInstanceOpen((payload) => {
+      if (!disposed) queueOrOpen(payload.files);
+    })
+      .then((stopListening) => {
+        if (disposed) stopListening();
+        else secondUnlisten = stopListening;
+      })
+      .catch(() => undefined);
+
+    let dropUnlisten: Unlisten | undefined;
     void onFileDrop({
       onEnter: (paths) => {
         if (!disposed && paths.length > 0) setDropActive(true);
@@ -715,19 +1273,162 @@ export default function App() {
       onDrop: (paths) => {
         if (disposed) return;
         setDropActive(false);
-        if (paths.length > 0) void openPathsRef.current(paths);
+        queueOrOpen(paths);
       },
     })
       .then((stopListening) => {
         if (disposed) stopListening();
-        else unlistenDrop = stopListening;
+        else dropUnlisten = stopListening;
       })
       .catch(() => undefined);
 
     return () => {
       disposed = true;
-      unlistenSecond?.();
-      unlistenDrop?.();
+      secondUnlisten?.();
+      dropUnlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bootReady) return;
+    let disposed = false;
+    bootReadyRef.current = true;
+
+    const pending = pendingPathsRef.current.splice(0);
+    if (pending.length > 0) void openPathsRef.current(pending);
+
+    void getStartupFiles()
+      .then((paths) => {
+        if (!disposed && paths.length > 0) void openPathsRef.current(paths);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      disposed = true;
+    };
+  }, [bootReady]);
+
+  useEffect(() => {
+    let disposed = false;
+
+    const initialize = async () => {
+      let settings: AppSettings = { ...DEFAULT_APP_SETTINGS };
+      try {
+        const loaded = await loadSettings();
+        if (disposed) return;
+        settings = normalizeSettings(loaded);
+      } catch {
+        // Defaults are used when persisted settings cannot be read.
+      }
+      if (disposed) return;
+
+      const nextEditorSettings: EditorSettings = {
+        wordWrap: settings.wordWrap,
+        lineNumbers: settings.lineNumbers,
+        statusBar: settings.statusBar,
+        fontFamily: settings.fontFamily,
+        fontSize: settings.fontSize,
+      };
+      themeRef.current = settings.theme;
+      editorSettingsRef.current = nextEditorSettings;
+      startupModeRef.current = settings.startup;
+      setTheme(settings.theme);
+      setEditorSettings(nextEditorSettings);
+      setStartupMode(settings.startup);
+      if (settings.window) {
+        windowStateRef.current = settings.window;
+        setWindowState(settings.window);
+        try {
+          await applyWindowBounds(settings.window);
+        } catch {
+          // Ignore window placement errors on unusual desktops.
+        }
+      }
+      if (disposed) return;
+
+      let bundle: SessionBundle = { session: null, drafts: [] };
+      try {
+        const loaded = await loadSession();
+        if (disposed) return;
+        if (loaded && typeof loaded === 'object') bundle = loaded;
+      } catch {
+        // A missing or unreadable session starts with a blank document.
+      }
+      if (disposed) return;
+
+      if (settings.startup === 'blank') {
+        if (bundle.session) {
+          try {
+            await clearSession();
+          } catch {
+            // Ignore cleanup errors; startup will still open a blank document.
+          }
+        }
+        if (disposed) return;
+        draftVersionsRef.current.clear();
+        draftSavedVersionsRef.current.clear();
+        draftLoadRevisionsRef.current.clear();
+        prevSessionTabsRef.current = {
+          ids: tabsStateRef.current.tabs.map((tab) => tab.id),
+          activeTabId: tabsStateRef.current.activeTabId,
+        };
+      } else if (bundle.session && bundle.session.tabs.length > 0) {
+        let restored: RestoredSession;
+        try {
+          restored = await restoreSession(bundle, readDocument);
+        } catch {
+          const initial = createInitialTabsState();
+          restored = {
+            tabs: initial.tabs,
+            activeTabId: initial.activeTabId,
+            nextTabNumber: initial.nextTabNumber,
+            zoom: {},
+            notices: [],
+          };
+        }
+        if (disposed) return;
+        draftVersionsRef.current.clear();
+        draftSavedVersionsRef.current.clear();
+        draftLoadRevisionsRef.current.clear();
+        for (const tab of restored.tabs) {
+          draftVersionsRef.current.set(tab.id, 1);
+          draftSavedVersionsRef.current.set(tab.id, 1);
+          draftLoadRevisionsRef.current.set(tab.id, tab.loadRevision);
+        }
+        prevSessionTabsRef.current = {
+          ids: restored.tabs.map((tab) => tab.id),
+          activeTabId: restored.activeTabId,
+        };
+        setTabZoom(restored.zoom);
+        dispatch({
+          type: 'restore-session',
+          tabs: restored.tabs,
+          activeTabId: restored.activeTabId,
+          nextTabNumber: restored.nextTabNumber,
+        });
+        if (restored.notices.length > 0) {
+          showAlert('Avisos de archivos', restored.notices.join('\n'));
+        }
+      }
+
+      if (disposed) return;
+      settingsReadyRef.current = true;
+      skipInitialSettingsSaveRef.current = true;
+      sessionBootDoneRef.current = true;
+      setSettingsReady(true);
+      setBootReady(true);
+    };
+
+    void initialize();
+    return () => {
+      disposed = true;
+    };
+  }, [showAlert]);
+
+  useEffect(() => {
+    return () => {
+      if (sessionTimerRef.current !== null) window.clearTimeout(sessionTimerRef.current);
+      if (settingsTimerRef.current !== null) window.clearTimeout(settingsTimerRef.current);
     };
   }, []);
 
@@ -736,7 +1437,12 @@ export default function App() {
     (tabId: string) => dispatch({ type: 'activate-tab', tabId }),
     [],
   );
-  const handleCloseTab = useCallback((tabId: string) => dispatch({ type: 'close-tab', tabId }), []);
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      void requestCloseTab(tabId);
+    },
+    [requestCloseTab],
+  );
   const handleMoveTab = useCallback(
     (tabId: string, insertionIndex: number) =>
       dispatch({ type: 'move-tab', tabId, insertionIndex }),
@@ -754,6 +1460,10 @@ export default function App() {
   const handleCloseWindow = () => {
     void closeWindow().catch(() => undefined);
   };
+
+  const handleSessionActivity = useCallback(() => {
+    scheduleSessionSave();
+  }, [scheduleSessionSave]);
 
   return (
     <>
@@ -793,6 +1503,8 @@ export default function App() {
               activeTabId={tabsState.activeTabId}
               dark={resolvedTheme === 'dark'}
               onDirtyChange={handleDirtyChange}
+              onDocumentChange={markDraftChanged}
+              onSessionActivity={handleSessionActivity}
               onStatusChange={handleStatusChange}
               ref={editorRef}
               settings={editorSettings}
@@ -824,8 +1536,10 @@ export default function App() {
             onChangeFontSize={(fontSize) =>
               setEditorSettings((current) => ({ ...current, fontSize }))
             }
+            onChangeStartupMode={setStartupMode}
             onChangeTheme={setTheme}
             onClose={() => setSettingsOpen(false)}
+            startupMode={startupMode}
             theme={theme}
           />
         ) : null}

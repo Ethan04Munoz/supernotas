@@ -24,6 +24,7 @@ export interface EditorCallbacks {
   onChange: (doc: Text) => void;
   onStatus: (status: EditorStatus) => void;
   onContextMenu: (position: { x: number; y: number }) => void;
+  onScrollActivity?: () => void;
 }
 
 const wrapCompartment = new Compartment();

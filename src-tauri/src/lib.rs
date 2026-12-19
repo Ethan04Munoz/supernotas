@@ -3,9 +3,15 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
-use crate::files::{get_recent_files, read_document, set_recent_files, write_document};
+use crate::files::{
+    file_fingerprint, get_recent_files, read_document, set_recent_files, write_document,
+};
+use crate::session::{
+    clear_session, load_session, load_settings, save_draft, save_session, save_settings,
+};
 
 mod files;
+mod session;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,8 +134,15 @@ pub fn run() {
             list_system_fonts,
             read_document,
             write_document,
+            file_fingerprint,
             get_recent_files,
-            set_recent_files
+            set_recent_files,
+            load_session,
+            save_session,
+            save_draft,
+            clear_session,
+            load_settings,
+            save_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotas");

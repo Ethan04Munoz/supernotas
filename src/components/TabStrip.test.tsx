@@ -18,6 +18,12 @@ function makeTab(id: string, title: string, dirty = false, path: string | null =
     contentDirty: false,
     documentText: '',
     loadRevision: 0,
+    baselineText: null,
+    savedFingerprint: null,
+    conflict: false,
+    fileMissing: false,
+    cursor: { anchor: 0, head: 0 },
+    scroll: { top: 0, left: 0 },
   };
 }
 

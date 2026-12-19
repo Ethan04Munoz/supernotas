@@ -5,6 +5,7 @@ export type TabSelectId = `tab.select.${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 export type CommandId =
   | 'tab.new'
   | 'tab.close'
+  | 'tab.reopenClosed'
   | 'tab.next'
   | 'tab.previous'
   | TabSelectId
@@ -72,6 +73,13 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     scope: 'app',
     shortcuts: shortcuts('Ctrl+W'),
     phase: 1,
+  },
+  'tab.reopenClosed': {
+    id: 'tab.reopenClosed',
+    label: 'Reabrir pestaña cerrada',
+    scope: 'app',
+    shortcuts: shortcuts('Ctrl+Shift+T'),
+    phase: 4,
   },
   'tab.next': {
     id: 'tab.next',

@@ -21,6 +21,7 @@ export const MENUS: MenuDefinition[] = [
     entries: [
       command('tab.new'),
       command('tab.close'),
+      command('tab.reopenClosed'),
       separator,
       command('file.open'),
       command('file.save'),

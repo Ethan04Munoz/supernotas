@@ -142,19 +142,14 @@ describe('App shell', () => {
     expect(screen.getByRole('tabpanel', { name: 'Sin título 3' })).toBeInTheDocument();
   });
 
-  it('keeps a fresh blank tab after closing the last one and supports middle click', async () => {
+  it('closes tabs with the close button and middle click', async () => {
     const user = userEvent.setup();
     render(<App />);
-
-    await user.click(screen.getByRole('button', { name: 'Cerrar Sin título' }));
-    expect(screen.getAllByRole('tab')).toHaveLength(1);
-    expect(getActiveTab()).toHaveTextContent('Sin título 2');
-    expect(screen.getByRole('tab', { name: 'Sin título 2' })).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: 'Nueva pestaña' }));
     await user.click(screen.getByRole('button', { name: 'Nueva pestaña' }));
     expect(screen.getAllByRole('tab')).toHaveLength(3);
-    expect(getActiveTab()).toHaveTextContent('Sin título 4');
+    expect(getActiveTab()).toHaveTextContent('Sin título 3');
 
     const thirdTabItem = screen
       .getByRole('tab', { name: 'Sin título 3' })
@@ -162,12 +157,11 @@ describe('App shell', () => {
     fireAuxClick(thirdTabItem, 1);
 
     expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(getActiveTab()).toHaveTextContent('Sin título 4');
+    expect(getActiveTab()).toHaveTextContent('Sin título 2');
 
-    await user.click(screen.getByRole('button', { name: 'Cerrar Sin título 2' }));
+    await user.click(screen.getByRole('button', { name: 'Cerrar Sin título' }));
     expect(screen.getAllByRole('tab')).toHaveLength(1);
-    expect(getActiveTab()).toHaveTextContent('Sin título 4');
-    expect(screen.getByRole('tab', { name: 'Sin título 4' })).toHaveFocus();
+    expect(getActiveTab()).toHaveTextContent('Sin título 2');
   });
 
   it('opens File menu items, runs commands and closes on outside interaction', async () => {

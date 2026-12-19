@@ -1,15 +1,28 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  applyWindowBounds,
+  clearSession,
+  destroyWindow,
+  getFileFingerprint,
   getRecentFiles,
   getStartupFiles,
+  getWindowBounds,
   isTauriRuntime,
+  loadSession,
+  loadSettings,
+  onCloseRequested,
+  onWindowMoved,
   pickOpenFiles,
   pickSaveFile,
   printWindow,
   readDocument,
+  saveDraft,
+  saveSession,
+  saveSettings,
   setRecentFiles,
   writeDocument,
 } from '../../src/lib/platform';
+import { DEFAULT_APP_SETTINGS, SCHEMA_VERSION } from '../../src/session/types';
 
 const windowWithTauri = window as unknown as { __TAURI_INTERNALS__?: unknown };
 
@@ -44,5 +57,36 @@ describe('platform bridge', () => {
   it('returns no recent files and skips persistence outside Tauri', async () => {
     await expect(getRecentFiles()).resolves.toEqual([]);
     await expect(setRecentFiles(['C:\\notas\\a.txt'])).resolves.toBeUndefined();
+  });
+
+  it('returns empty session defaults and no-op window/session commands outside Tauri', async () => {
+    await expect(loadSession()).resolves.toEqual({ session: null, drafts: [] });
+    await expect(loadSettings()).resolves.toEqual({
+      ...DEFAULT_APP_SETTINGS,
+      schemaVersion: SCHEMA_VERSION,
+    });
+    await expect(saveDraft('tab-1', 'texto')).resolves.toBeUndefined();
+    await expect(
+      saveSession({
+        schemaVersion: SCHEMA_VERSION,
+        tabs: [],
+        activeTabId: null,
+        nextTabNumber: 2,
+      }),
+    ).resolves.toBeUndefined();
+    await expect(clearSession()).resolves.toBeUndefined();
+    await expect(saveSettings(DEFAULT_APP_SETTINGS)).resolves.toBeUndefined();
+    await expect(getWindowBounds()).resolves.toBeNull();
+    await expect(
+      applyWindowBounds({ x: 0, y: 0, width: 800, height: 600, maximized: false }),
+    ).resolves.toBeUndefined();
+    await expect(destroyWindow()).resolves.toBeUndefined();
+    const stopClose = await onCloseRequested(() => undefined);
+    expect(() => stopClose()).not.toThrow();
+    const stopMove = await onWindowMoved(() => undefined);
+    expect(() => stopMove()).not.toThrow();
+    await expect(getFileFingerprint('C:\\notas\\a.txt')).rejects.toThrow(
+      /aplicación de escritorio/,
+    );
   });
 });

@@ -1,5 +1,13 @@
 import { FALLBACK_FONTS } from '../editor/fonts';
 import type { LineEnding, TextEncoding } from '../files/encodings';
+import type { FileFingerprint } from '../files/fingerprint';
+import {
+  DEFAULT_APP_SETTINGS,
+  type AppSettings,
+  type SessionBundle,
+  type SessionFile,
+  type WindowState,
+} from '../session/types';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -8,6 +16,7 @@ export interface LoadedDocument {
   text: string;
   encoding: TextEncoding;
   lineEnding: LineEnding;
+  fingerprint?: FileFingerprint;
 }
 
 export type ResizeDirection =
@@ -52,6 +61,45 @@ export async function closeWindow(): Promise<void> {
   await getCurrentWindow().close();
 }
 
+export async function destroyWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().destroy();
+}
+
+export async function onCloseRequested(handler: () => void): Promise<Unlisten> {
+  if (!isTauriRuntime()) return () => undefined;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow().onCloseRequested((event) => {
+    event.preventDefault();
+    handler();
+  });
+}
+
+export async function getWindowBounds(): Promise<WindowState | null> {
+  if (!isTauriRuntime()) return null;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const windowHandle = getCurrentWindow();
+  const [position, size, maximized] = await Promise.all([
+    windowHandle.outerPosition(),
+    windowHandle.innerSize(),
+    windowHandle.isMaximized(),
+  ]);
+  return { x: position.x, y: position.y, width: size.width, height: size.height, maximized };
+}
+
+export async function applyWindowBounds(state: WindowState): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { getCurrentWindow, PhysicalPosition, PhysicalSize } =
+    await import('@tauri-apps/api/window');
+  const windowHandle = getCurrentWindow();
+  const maximizedNow = await windowHandle.isMaximized().catch(() => false);
+  if (maximizedNow) await windowHandle.unmaximize();
+  await windowHandle.setSize(new PhysicalSize(state.width, state.height));
+  await windowHandle.setPosition(new PhysicalPosition(state.x, state.y));
+  if (state.maximized) await windowHandle.maximize();
+}
+
 export async function isWindowMaximized(): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -62,6 +110,12 @@ export async function onWindowResized(handler: () => void): Promise<Unlisten> {
   if (!isTauriRuntime()) return () => undefined;
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   return getCurrentWindow().onResized(() => handler());
+}
+
+export async function onWindowMoved(handler: () => void): Promise<Unlisten> {
+  if (!isTauriRuntime()) return () => undefined;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  return getCurrentWindow().onMoved(() => handler());
 }
 
 export async function startWindowResize(direction: ResizeDirection): Promise<void> {
@@ -114,10 +168,52 @@ export async function writeDocument(
   text: string,
   encoding: TextEncoding,
   lineEnding: LineEnding,
-): Promise<void> {
+): Promise<FileFingerprint | undefined> {
   if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('write_document', { path, text, encoding, lineEnding });
+  return invoke<FileFingerprint>('write_document', { path, text, encoding, lineEnding });
+}
+
+export async function getFileFingerprint(path: string): Promise<FileFingerprint> {
+  if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<FileFingerprint>('file_fingerprint', { path });
+}
+
+export async function loadSession(): Promise<SessionBundle> {
+  if (!isTauriRuntime()) return { session: null, drafts: [] };
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<SessionBundle>('load_session');
+}
+
+export async function saveDraft(tabId: string, text: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('save_draft', { tabId, text });
+}
+
+export async function saveSession(session: SessionFile): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('save_session', { session });
+}
+
+export async function clearSession(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('clear_session');
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  if (!isTauriRuntime()) return { ...DEFAULT_APP_SETTINGS };
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<AppSettings>('load_settings');
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('save_settings', { settings });
 }
 
 export async function getRecentFiles(): Promise<string[]> {

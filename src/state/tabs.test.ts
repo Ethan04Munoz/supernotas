@@ -36,6 +36,12 @@ describe('tabs reducer', () => {
         contentDirty: false,
         documentText: '',
         loadRevision: 0,
+        baselineText: null,
+        savedFingerprint: null,
+        conflict: false,
+        fileMissing: false,
+        cursor: { anchor: 0, head: 0 },
+        scroll: { top: 0, left: 0 },
       },
     ]);
     expect(state.activeTabId).toBe('tab-1');

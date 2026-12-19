@@ -83,6 +83,14 @@ impl FileError {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileFingerprint {
+    pub modified_ms: u64,
+    pub size: u64,
+    pub hash: String,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadedDocument {
@@ -90,6 +98,7 @@ pub struct LoadedDocument {
     pub text: String,
     pub encoding: TextEncoding,
     pub line_ending: LineEnding,
+    pub fingerprint: FileFingerprint,
 }
 
 struct DecodedDocument {
@@ -398,7 +407,7 @@ fn temp_suffix() -> String {
     format!("{}-{}-{counter}", std::process::id(), nanos)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = path
         .parent()
         .filter(|candidate| !candidate.as_os_str().is_empty())
@@ -423,6 +432,49 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+fn modified_ms_for(metadata: &fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn hash_bytes(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn fingerprint_for(path: &Path, bytes: &[u8]) -> Result<FileFingerprint, FileError> {
+    let metadata = fs::metadata(path).map_err(FileError::io)?;
+    Ok(FileFingerprint {
+        modified_ms: modified_ms_for(&metadata),
+        size: bytes.len() as u64,
+        hash: hash_bytes(bytes),
+    })
+}
+
+pub fn file_fingerprint_for(path: &Path) -> Result<FileFingerprint, FileError> {
+    let metadata = fs::metadata(path).map_err(FileError::io)?;
+    if !metadata.is_file() {
+        return Err(FileError::new(
+            "notFound",
+            "El archivo seleccionado no es un archivo de texto válido.",
+        ));
+    }
+    let bytes = fs::read(path).map_err(FileError::io)?;
+    Ok(FileFingerprint {
+        modified_ms: modified_ms_for(&metadata),
+        size: bytes.len() as u64,
+        hash: hash_bytes(&bytes),
+    })
+}
+
 pub fn read_document_file(path: &Path) -> Result<LoadedDocument, FileError> {
     let metadata = fs::metadata(path).map_err(FileError::io)?;
     if !metadata.is_file() {
@@ -438,12 +490,18 @@ pub fn read_document_file(path: &Path) -> Result<LoadedDocument, FileError> {
     let bytes = fs::read(path).map_err(FileError::io)?;
     let (text, encoding, line_ending) = decode_document(&bytes)?;
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let fingerprint = FileFingerprint {
+        modified_ms: modified_ms_for(&metadata),
+        size: bytes.len() as u64,
+        hash: hash_bytes(&bytes),
+    };
 
     Ok(LoadedDocument {
         path: absolute.to_string_lossy().into_owned(),
         text,
         encoding,
         line_ending,
+        fingerprint,
     })
 }
 
@@ -452,9 +510,10 @@ pub fn write_document_file(
     text: &str,
     encoding: TextEncoding,
     line_ending: LineEnding,
-) -> Result<(), FileError> {
+) -> Result<FileFingerprint, FileError> {
     let bytes = encode_document(text, encoding, line_ending)?;
-    write_atomic(path, &bytes).map_err(FileError::io)
+    write_atomic(path, &bytes).map_err(FileError::io)?;
+    fingerprint_for(path, &bytes)
 }
 
 pub fn sanitize_recent_files(files: Vec<String>) -> Vec<String> {
@@ -515,8 +574,13 @@ pub fn write_document(
     text: String,
     encoding: TextEncoding,
     line_ending: LineEnding,
-) -> Result<(), FileError> {
+) -> Result<FileFingerprint, FileError> {
     write_document_file(Path::new(&path), &text, encoding, line_ending)
+}
+
+#[tauri::command]
+pub fn file_fingerprint(path: String) -> Result<FileFingerprint, FileError> {
+    file_fingerprint_for(Path::new(&path))
 }
 
 #[tauri::command]

@@ -104,29 +104,21 @@ test('creates, cycles and closes tabs with buttons and shortcuts', async ({ page
   await expect(tab(page, 'Sin título')).toBeFocused();
 });
 
-test('replaces the last closed tab, supports middle click and active-tab focus', async ({
-  page,
-}) => {
+test('supports middle click and closes active and inactive tabs', async ({ page }) => {
   await page.goto('/');
-
-  await closeTabButton(page, 'Sin título').click();
-  await expect(page.getByRole('tab')).toHaveCount(1);
-  await expect(activeTab(page)).toHaveText('Sin título 2');
-  await expect(tab(page, 'Sin título 2')).toBeFocused();
 
   await page.getByRole('button', { name: 'Nueva pestaña', exact: true }).click();
   await page.getByRole('button', { name: 'Nueva pestaña', exact: true }).click();
   await expect(page.getByRole('tab')).toHaveCount(3);
-  await expect(activeTab(page)).toHaveText('Sin título 4');
+  await expect(activeTab(page)).toHaveText('Sin título 3');
 
-  await tab(page, 'Sin título 3').click({ button: 'middle' });
+  await tab(page, 'Sin título 2').click({ button: 'middle' });
   await expect(page.getByRole('tab')).toHaveCount(2);
-  await expect(activeTab(page)).toHaveText('Sin título 4');
+  await expect(activeTab(page)).toHaveText('Sin título 3');
 
-  await closeTabButton(page, 'Sin título 2').click();
+  await closeTabButton(page, 'Sin título 3').click();
   await expect(page.getByRole('tab')).toHaveCount(1);
-  await expect(activeTab(page)).toHaveText('Sin título 4');
-  await expect(tab(page, 'Sin título 4')).toBeFocused();
+  await expect(activeTab(page)).toHaveText('Sin título');
 });
 
 test('scrolls overflowing tabs horizontally and keeps the active tab visible', async ({ page }) => {

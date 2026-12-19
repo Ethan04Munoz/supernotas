@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { clampFontSize, FONT_SIZE_MAX, FONT_SIZE_MIN } from '../editor/fonts';
+import type { StartupMode } from '../session/types';
 import type { ThemePreference } from '../lib/platform';
 import { CloseIcon, MonitorIcon, MoonIcon, SunIcon } from './icons';
 
@@ -16,6 +17,8 @@ const THEME_OPTIONS = [
 interface SettingsDialogProps {
   theme: ThemePreference;
   onChangeTheme: (theme: ThemePreference) => void;
+  startupMode: StartupMode;
+  onChangeStartupMode: (mode: StartupMode) => void;
   fontFamily: string;
   fontSize: number;
   fonts: string[];
@@ -36,6 +39,8 @@ const FOCUSABLE_SELECTOR = [
 export function SettingsDialog({
   theme,
   onChangeTheme,
+  startupMode,
+  onChangeStartupMode,
   fontFamily,
   fontSize,
   fonts,
@@ -158,6 +163,29 @@ export function SettingsDialog({
             </div>
           </section>
 
+          <section aria-labelledby="settings-startup-title" className="settings-section">
+            <h3 id="settings-startup-title">Inicio</h3>
+            <div className="settings-card settings-fields">
+              <div className="settings-field">
+                <label htmlFor="settings-startup">Al iniciar</label>
+                <select
+                  id="settings-startup"
+                  onChange={(event) => onChangeStartupMode(event.target.value as StartupMode)}
+                  value={startupMode}
+                >
+                  <option value="continue">Continuar la sesión anterior</option>
+                  <option value="blank">Iniciar con una pestaña en blanco</option>
+                </select>
+              </div>
+
+              {startupMode === 'blank' ? (
+                <p className="settings-warning" role="note">
+                  Los borradores de la sesión actual se descartarán en el próximo inicio.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
           <section aria-labelledby="settings-editor-title" className="settings-section">
             <h3 id="settings-editor-title">Editor</h3>
             <div className="settings-card settings-fields">
@@ -201,8 +229,8 @@ export function SettingsDialog({
           </section>
 
           <p className="settings-note">
-            La sesión y la persistencia de ajustes se añadirán en las siguientes fases. La
-            codificación y el fin de línea se cambian desde la barra de estado.
+            Las preferencias de la vista previa y el restablecimiento de ajustes llegarán en fases
+            posteriores. La codificación y el fin de línea se cambian desde la barra de estado.
           </p>
         </div>
 

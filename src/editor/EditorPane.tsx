@@ -1,5 +1,5 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands';
-import { EditorState, Text } from '@codemirror/state';
+import { EditorSelection, EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
   forwardRef,
@@ -50,6 +50,12 @@ export interface EditorPaneHandle {
   findPrevious(): void;
   closeFind(): void;
   getText(): string;
+  getTabText(tabId: string): string;
+  getTabViewSnapshot(tabId: string): {
+    text: string;
+    cursor: { anchor: number; head: number };
+    scroll: { top: number; left: number };
+  };
   markSaved(tabId: string, savedText: string): boolean;
 }
 
@@ -65,6 +71,8 @@ interface EditorPaneProps {
   dark: boolean;
   onDirtyChange: (tabId: string, dirty: boolean) => void;
   onStatusChange: (status: EditorStatus) => void;
+  onDocumentChange?: (tabId: string) => void;
+  onSessionActivity?: () => void;
 }
 
 interface FindState {
@@ -103,7 +111,17 @@ interface ContextMenuState {
 }
 
 export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
-  { tabs, activeTabId, settings, zoom, dark, onDirtyChange, onStatusChange },
+  {
+    tabs,
+    activeTabId,
+    settings,
+    zoom,
+    dark,
+    onDirtyChange,
+    onStatusChange,
+    onDocumentChange,
+    onSessionActivity,
+  },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -152,6 +170,22 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     onStatus: () => undefined,
     onContextMenu: () => undefined,
   });
+
+  function createStateForTab(tab: Tab | undefined, fallbackText = '') {
+    const text = tab?.documentText ?? fallbackText;
+    const doc = textFromString(text);
+    const rawAnchor = tab?.cursor?.anchor ?? 0;
+    const rawHead = tab?.cursor?.head ?? rawAnchor;
+    const anchor = Math.min(Math.max(rawAnchor, 0), doc.length);
+    const head = Math.min(Math.max(rawHead, 0), doc.length);
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.single(anchor, head),
+      extensions: createEditorExtensions(configRef.current, callbacksRef),
+    });
+    const baseline = tab && tab.baselineText !== null ? textFromString(tab.baselineText) : null;
+    return { state, baseline };
+  }
 
   function commitFind(next: FindState | null): void {
     findRef.current = next;
@@ -518,6 +552,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         onDirtyChange(tabId, dirty);
       }
 
+      onDocumentChange?.(tabId);
+
       if (findRef.current?.query && !skipSearchRefreshRef.current) {
         scheduleSearchRefresh();
       }
@@ -532,6 +568,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         hasSelection: Boolean(selection && selection.from !== selection.to),
       });
     },
+    onScrollActivity: () => onSessionActivity?.(),
   };
 
   // Create the single EditorView. Each tab keeps its own EditorState in statesRef.
@@ -541,23 +578,37 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 
     const tabId = activeTabIdRef.current;
     const initialTab = tabsRef.current.find((tab) => tab.id === tabId);
-    const initialState = EditorState.create({
-      doc: initialTab?.documentText ?? '',
-      extensions: createEditorExtensions(configRef.current, callbacksRef),
-    });
-    statesRef.current.set(tabId, initialState);
-    baselineRef.current.set(
-      tabId,
-      initialState.doc.length > 0 ? textFromString(initialTab?.documentText ?? '') : null,
-    );
+    const created = createStateForTab(initialTab);
+    statesRef.current.set(tabId, created.state);
+    baselineRef.current.set(tabId, created.baseline);
     loadedRevisionsRef.current.set(tabId, initialTab?.loadRevision ?? 0);
     dirtyRef.current.set(tabId, false);
 
-    const view = new EditorView({ state: initialState, parent: host });
+    const view = new EditorView({ state: created.state, parent: host });
     viewRef.current = view;
-    callbacksRef.current.onStatus(computeEditorStatus(initialState));
+    callbacksRef.current.onStatus(computeEditorStatus(created.state));
+
+    const initialScroll = initialTab?.scroll;
+    if (initialScroll && (initialScroll.top !== 0 || initialScroll.left !== 0)) {
+      const restore = () => {
+        view.scrollDOM.scrollTop = initialScroll.top;
+        view.scrollDOM.scrollLeft = initialScroll.left;
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
+      else restore();
+    }
+
+    const handleScroll = () => {
+      scrollRef.current.set(activeTabIdRef.current, {
+        top: view.scrollDOM.scrollTop,
+        left: view.scrollDOM.scrollLeft,
+      });
+      callbacksRef.current.onScrollActivity?.();
+    };
+    view.scrollDOM.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
+      view.scrollDOM.removeEventListener('scroll', handleScroll);
       view.destroy();
       viewRef.current = null;
     };
@@ -585,15 +636,9 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       loadedRevisionsRef.current.get(activeTabId) !== (targetTab?.loadRevision ?? 0);
 
     if (!nextState || revisionChanged) {
-      const loadedText = targetTab?.documentText ?? '';
-      nextState = EditorState.create({
-        doc: loadedText,
-        extensions: createEditorExtensions(configRef.current, callbacksRef),
-      });
-      baselineRef.current.set(
-        activeTabId,
-        loadedText.length > 0 ? textFromString(loadedText) : null,
-      );
+      const created = createStateForTab(targetTab);
+      nextState = created.state;
+      baselineRef.current.set(activeTabId, created.baseline);
       dirtyRef.current.set(activeTabId, false);
       loadedRevisionsRef.current.set(activeTabId, targetTab?.loadRevision ?? 0);
       scrollRef.current.delete(activeTabId);
@@ -603,19 +648,16 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     view.dispatch({ effects: configEffects(configRef.current) });
     statesRef.current.set(activeTabId, view.state);
 
-    const scroll = scrollRef.current.get(activeTabId);
-    if (scroll) {
-      const restore = () => {
-        if (viewRef.current !== view) return;
-        view.scrollDOM.scrollTop = scroll.top;
-        view.scrollDOM.scrollLeft = scroll.left;
-      };
-
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(restore);
-      } else {
-        restore();
-      }
+    const scroll = scrollRef.current.get(activeTabId) ?? targetTab?.scroll ?? { top: 0, left: 0 };
+    const restore = () => {
+      if (viewRef.current !== view) return;
+      view.scrollDOM.scrollTop = scroll.top;
+      view.scrollDOM.scrollLeft = scroll.left;
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(restore);
+    } else {
+      restore();
     }
 
     callbacksRef.current.onStatus(computeEditorStatus(view.state));
@@ -647,13 +689,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       const loadedRevision = loadedRevisionsRef.current.get(tab.id);
       if (loadedRevision === undefined || loadedRevision === tab.loadRevision) continue;
 
-      const loadedText = tab.documentText;
-      const nextState = EditorState.create({
-        doc: loadedText,
-        extensions: createEditorExtensions(configRef.current, callbacksRef),
-      });
+      const created = createStateForTab(tab);
+      const nextState = created.state;
       statesRef.current.set(tab.id, nextState);
-      baselineRef.current.set(tab.id, loadedText.length > 0 ? textFromString(loadedText) : null);
+      baselineRef.current.set(tab.id, created.baseline);
       dirtyRef.current.set(tab.id, false);
       loadedRevisionsRef.current.set(tab.id, tab.loadRevision);
       scrollRef.current.delete(tab.id);
@@ -663,8 +702,13 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       view.setState(nextState);
       view.dispatch({ effects: configEffects(configRef.current) });
       statesRef.current.set(tab.id, view.state);
-      view.scrollDOM.scrollTop = 0;
-      view.scrollDOM.scrollLeft = 0;
+      const restoreScroll = () => {
+        if (viewRef.current !== view) return;
+        view.scrollDOM.scrollTop = tab.scroll.top;
+        view.scrollDOM.scrollLeft = tab.scroll.left;
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreScroll);
+      else restoreScroll();
       activeIndexRef.current = -1;
       if (findRef.current?.query) {
         runSearch('first');
@@ -729,6 +773,36 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     findPrevious,
     closeFind,
     getText: () => viewRef.current?.state.doc.toString() ?? '',
+    getTabText: (tabId) => {
+      if (tabId === activeTabIdRef.current) {
+        return viewRef.current?.state.doc.toString() ?? '';
+      }
+      const state = statesRef.current.get(tabId);
+      if (state) return state.doc.toString();
+      return tabsRef.current.find((tab) => tab.id === tabId)?.documentText ?? '';
+    },
+    getTabViewSnapshot: (tabId) => {
+      const activeView = tabId === activeTabIdRef.current ? viewRef.current : null;
+      const state = activeView ? activeView.state : statesRef.current.get(tabId);
+      const tab = tabsRef.current.find((candidate) => candidate.id === tabId);
+      const cursor = state
+        ? {
+            anchor: state.selection.main.anchor,
+            head: state.selection.main.head,
+          }
+        : (tab?.cursor ?? { anchor: 0, head: 0 });
+      const scroll = activeView
+        ? {
+            top: activeView.scrollDOM.scrollTop,
+            left: activeView.scrollDOM.scrollLeft,
+          }
+        : (scrollRef.current.get(tabId) ?? tab?.scroll ?? { top: 0, left: 0 });
+      return {
+        text: state ? state.doc.toString() : (tab?.documentText ?? ''),
+        cursor,
+        scroll,
+      };
+    },
     markSaved: (tabId, savedText) => {
       const baseline = textFromString(savedText);
       baselineRef.current.set(tabId, baseline);

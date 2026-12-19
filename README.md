@@ -6,13 +6,11 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 3 — Archivos y documentos.**
+**Fase 4 — Sesión, cierre y recuperación.**
 
-SuperNotas ya abre, edita, guarda e imprime archivos reales. El backend Rust detecta y convierte UTF-8, UTF-8 con BOM, UTF-16 LE/BE y ANSI (Windows-1252), conserva los saltos de línea CRLF, LF y CR, rechaza binarios y archivos de más de 10 MB con avisos claros y escribe de forma atómica. Abrir, Guardar y Guardar como usan diálogos nativos (con `.txt` por defecto), detectan archivos ya abiertos, bloquean Guardar como sobre otra pestaña y solo escriben en disco cuando el usuario lo pide. La barra de estado permite cambiar codificación y fin de línea, avisa si ANSI pierde caracteres y ofrece guardar en UTF-8. Incluye archivos recientes persistentes (15), arrastrar y soltar, instancia única con argumentos e impresión de texto plano con la fuente configurada.
+Cerrar la ventana con X o Alt+F4 ya no pregunta ni pierde nada: SuperNotas guarda la sesión y los borradores por pestaña en `%LOCALAPPDATA%\com.supernotas.notepad\` (escritura atómica, copia de respaldo y versión de esquema) y, al volver a abrir, restaura pestañas, orden, pestaña activa, texto, cursor, selección, scroll, zoom y estado de modificación. Las pestañas modificadas se pueden cerrar con Guardar / No guardar / Cancelar; cerrar la última cierra la ventana y una sesión sin pestañas vuelve a abrir una pestaña en blanco. También detecta archivos modificados fuera o desaparecidos, ofrece Sobrescribir / Guardar como… / Cancelar al guardar conflictos, reabre hasta 10 pestañas cerradas con `Ctrl+Shift+T` desde disco, permite elegir entre continuar la sesión o iniciar en blanco en Ajustes y recuerda tamaño, posición y estado maximizado de la ventana. La interfaz de Ajustes se completará y la vista previa de Markdown llegará en las fases siguientes.
 
-La sesión persistente, el cierre sin diálogos y la vista previa de Markdown llegarán en las fases siguientes; hasta entonces, cerrar la última pestaña sigue creando una pestaña nueva.
-
-Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md) y [`docs/phase-3-verification.md`](./docs/phase-3-verification.md).
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre de pestañas con ratón físico para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md), [`docs/phase-3-verification.md`](./docs/phase-3-verification.md) y [`docs/phase-4-verification.md`](./docs/phase-4-verification.md).
 
 ## Tecnologías
 
@@ -79,6 +77,7 @@ supernotas/
     files/                Codificaciones, rutas, recientes y errores de archivo
     hooks/                Tema resuelto, estado de ventana y atajos de la app
     lib/                  Puente con APIs de Tauri y utilidades
+    session/              Tipos de sesión y ajustes, instantáneas y restauración
     state/                Estado de pestañas
     styles/               Tokens visuales y estilos globales
   tests/
@@ -86,7 +85,7 @@ supernotas/
     e2e/                  Pruebas Playwright
     setup.ts              Configuración de Vitest y Testing Library
   src-tauri/              Aplicación Tauri
-    src/                  Backend Rust (archivos y códecs, comandos, instancia única, impresión)
+    src/                  Backend Rust (archivos y códecs, sesión y ajustes, instancia única, impresión)
     capabilities/         Permisos de ventana y plugins
     icons/                Iconos de la aplicación
     tauri.conf.json       Configuración de ventana, CSP y empaquetado
@@ -101,3 +100,4 @@ supernotas/
 - [`docs/phase-1-verification.md`](./docs/phase-1-verification.md): shell, pestañas, menús, atajos y comprobaciones de la Fase 1.
 - [`docs/phase-2-verification.md`](./docs/phase-2-verification.md): editor, búsqueda y reemplazo, portapapeles, ajustes y comprobaciones de la Fase 2.
 - [`docs/phase-3-verification.md`](./docs/phase-3-verification.md): archivos, codificaciones, recientes, arrastrar y soltar, impresión y comprobaciones de la Fase 3.
+- [`docs/phase-4-verification.md`](./docs/phase-4-verification.md): sesión, borradores, cierre y recuperación, conflictos y comprobaciones de la Fase 4.
