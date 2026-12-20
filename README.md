@@ -52,10 +52,10 @@ La primera compilación de Rust tarda varios minutos; las siguientes son increme
 ## Distribución
 
 ```powershell
-npm run tauri build
+npm run release
 ```
 
-El comando genera el ejecutable `src-tauri/target/release/supernotas.exe` y el instalador NSIS por usuario `src-tauri/target/release/bundle/nsis/SuperNotas_1.0.0_x64-setup.exe`. El ejecutable de `target/release` es la base del portable: se puede copiar como `SuperNotas_1.0.0_portable.exe` y ejecutar sin instalación. Los artefactos de una entrega se guardan en `artifacts/` (ignorada por git).
+El comando ejecuta la puerta de salida completa (`npm run check`, `npm run test:e2e`, `npm run tauri build`), compila el backend con remapeo de las rutas del equipo de compilación para que los binarios no incrusten datos del entorno de desarrollo, genera el ejecutable `src-tauri/target/release/supernotas.exe` y el instalador NSIS por usuario `src-tauri/target/release/bundle/nsis/SuperNotas_1.0.0_x64-setup.exe`, y los copia a `artifacts/` (ignorada por git); el ejecutable de `target/release` se copia como `SuperNotas_1.0.0_portable.exe` y funciona sin instalación. La entrega termina con `npm run audit:artifacts`, que falla si los binarios contienen rutas del equipo, el nombre de la cuenta o sourcemaps.
 
 - **Instalador:** por usuario, en español, con arranque de WebView2 incluido y casilla opcional de asociación `.txt`. Registra la aplicación en «Abrir con» y en Aplicaciones predeterminadas sin tocar el Bloc de notas clásico.
 - **Portable:** un único `.exe`; requiere WebView2 Runtime en el equipo y usa los mismos datos locales en `%LOCALAPPDATA%\com.supernotas.notepad\`.
@@ -63,21 +63,23 @@ El comando genera el ejecutable `src-tauri/target/release/supernotas.exe` y el i
 
 ## Scripts
 
-| Script                 | Qué hace                                                                |
-| ---------------------- | ----------------------------------------------------------------------- |
-| `npm run dev`          | Solo frontend con Vite en `http://localhost:1420`                       |
-| `npm run build`        | Comprueba tipos y genera el frontend en `dist/`                         |
-| `npm run tauri dev`    | Ejecuta la aplicación de escritorio en desarrollo                       |
-| `npm run tauri build`  | Compila la aplicación y sus instaladores                                |
-| `npm run typecheck`    | `tsc --noEmit`                                                          |
-| `npm run lint`         | ESLint con cero avisos permitidos                                       |
-| `npm run format`       | Formatea con Prettier                                                   |
-| `npm run format:check` | Comprueba el formato sin modificar archivos                             |
-| `npm test`             | Pruebas unitarias y de componentes con Vitest                           |
-| `npm run test:e2e`     | Compila y ejecuta Playwright contra la vista previa de Vite usando Edge |
-| `npm run test:rust`    | `cargo test` del backend                                                |
-| `npm run check:rust`   | `cargo fmt --check`, `clippy -D warnings` y `cargo test`                |
-| `npm run check`        | TypeScript, ESLint, Prettier, Vitest y todas las comprobaciones de Rust |
+| Script                    | Qué hace                                                                |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`             | Solo frontend con Vite en `http://localhost:1420`                       |
+| `npm run build`           | Comprueba tipos y genera el frontend en `dist/`                         |
+| `npm run tauri dev`       | Ejecuta la aplicación de escritorio en desarrollo                       |
+| `npm run tauri build`     | Compila la aplicación y sus instaladores                                |
+| `npm run release`         | Puerta de salida completa, empaquetado y auditoría de privacidad        |
+| `npm run audit:artifacts` | Escanea los binarios generados en busca de rutas o datos del equipo     |
+| `npm run typecheck`       | `tsc --noEmit`                                                          |
+| `npm run lint`            | ESLint con cero avisos permitidos                                       |
+| `npm run format`          | Formatea con Prettier                                                   |
+| `npm run format:check`    | Comprueba el formato sin modificar archivos                             |
+| `npm test`                | Pruebas unitarias y de componentes con Vitest                           |
+| `npm run test:e2e`        | Compila y ejecuta Playwright contra la vista previa de Vite usando Edge |
+| `npm run test:rust`       | `cargo test` del backend                                                |
+| `npm run check:rust`      | `cargo fmt --check`, `clippy -D warnings` y `cargo test`                |
+| `npm run check`           | TypeScript, ESLint, Prettier, Vitest y todas las comprobaciones de Rust |
 
 `npm run check` y los scripts de Rust necesitan `cargo` en el `PATH` de la terminal.
 

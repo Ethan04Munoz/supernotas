@@ -247,4 +247,5 @@ Cada fase deja la aplicación ejecutable, incluye sus pruebas y termina con una 
 - **Barra de título e impresión WebView2:** son los dos riesgos técnicos principales; se validan primero para no construir encima de una base frágil.
 - **Portable:** requiere WebView2 en el equipo de destino; el instalador incluye el instalador de arranque de WebView2 si falta.
 - **Privacidad:** los borradores locales no van cifrados; se puede desactivar la restauración en Ajustes.
+- **Privacidad de los artefactos:** los binarios de entrega se compilan con remapeo de rutas del equipo de compilación (`scripts/build-release.ps1`) y se auditan antes de distribuirse (`scripts/audit-artifacts.ps1`); ningún dato del equipo de desarrollo queda incrustado en los ejecutables.
 - **Supuestos:** límite de 10 MB, Ctrl+Shift+V para la vista previa, zoom por pestaña del 50 % al 300 %, la última pestaña modificada pregunta antes de cerrar la ventana y no hay regex, autoguardado en disco de archivos del usuario, nube, actualizaciones automáticas ni resaltado de sintaxis en el editor.

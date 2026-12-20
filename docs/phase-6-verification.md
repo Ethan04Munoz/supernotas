@@ -56,9 +56,9 @@ Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 
 ### Versión, metadatos y artefactos
 
 - Versión **1.0.0** sincronizada en `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json` y `src/app/version.ts`; una prueba automática comprueba la coherencia y la configuración de empaquetado.
-- Artefactos generados en `artifacts/` (carpeta ignorada por git):
-  - `SuperNotas_1.0.0_x64-setup.exe` — 3 848 580 bytes, SHA-256 `4421FAEAF35DC94B4450225BC8613FC5E07FE447DE669D0CCFFCA81086C1B4B7`.
-  - `SuperNotas_1.0.0_portable.exe` — 5 438 976 bytes, SHA-256 `D4FC84038E479C4B188E6A3D65C84F67838912C0DEB1749EDC3CD53AD0734B44`.
+- Artefactos generados en `artifacts/` (carpeta ignorada por git), regenerados con la corrección de privacidad descrita al final:
+  - `SuperNotas_1.0.0_x64-setup.exe` — 3 847 930 bytes, SHA-256 `752E424874B69BD14FB43ACDC8229C5839ADCABFDCE66573C8D75A0FAAB7C979`.
+  - `SuperNotas_1.0.0_portable.exe` — 5 433 856 bytes, SHA-256 `0780A325D5AE1F8D68D1D6B2D45C6F5561BA7F4556A0E3A3FEE5782FD9E6AA73`.
 - El instalador se compiló sin advertencias de `makensis`; el guion generado contiene `INSTALLWEBVIEW2MODE "embedBootstrapper"`, la ruta al arranque `MicrosoftEdgeWebview2Setup.exe` y la página personalizada de integración.
 - La etiqueta de versión `v1.0.0` marca el commit final de la fase.
 
@@ -109,7 +109,18 @@ Resultados observados:
 - El copyright del instalador se dejó en ASCII (`Copyright (c) 2026 SuperNotas`) para evitar problemas de codificación en el guion NSIS generado.
 - La comprobación de borradores del portable se ajustó para esperar a que el volcado con retardo contuviera el texto editado, en lugar de leer la primera versión no vacía del archivo.
 
+## Corrección de privacidad de los artefactos (post-1.0.0)
+
+Una auditoría de los binarios de la entrega detectó que el ejecutable de la aplicación incrustaba rutas absolutas del equipo de compilación: rustc embebe la ruta de origen de cada ubicación de pánico y las dependencias del registry de Cargo se compilan desde una ruta absoluta dentro del perfil del usuario. En total, 205 rutas de 52 dependencias (`…\.cargo\registry\src\index.crates.io-…`) aparecían en el portable y, comprimidas dentro del payload LZMA, en el instalador NSIS, revelando el nombre de la cuenta de Windows que compiló. El resto de la auditoría estuvo limpio: metadatos de versión genéricos (`SuperNotas` y copyright sin datos personales), binarios sin firmar (una firma Authenticode con certificado personal incrustaría el nombre real), sin sourcemaps en `dist/`, iconos sin metadatos de texto, sin ADS de zona, sin telemetría ni endpoints externos en el frontend y el stub de NSIS solo con el branding de Nullsoft. Durante la verificación de los binarios regenerados apareció además una única coincidencia en minúscula del nombre de cuenta, rastreada hasta el diccionario estático público de Brotli (RFC 7932) que Tauri incrusta para comprimir los recursos: contiene palabras frecuentes de varios idiomas presentes en millones de binarios y no constituye un rastro del equipo de compilación.
+
+Corrección y prevención aplicadas:
+
+- `scripts/build-release.ps1` (`npm run release`) ejecuta la puerta de salida completa (`npm run check`, `npm run test:e2e`, `npm run tauri build`), copia el instalador y el portable a `artifacts/` y termina con la auditoría. Para el paso de Rust activa `CARGO_ENCODED_RUSTFLAGS` con `--remap-path-prefix` que reescribe en tiempo de ejecución —sin registrar ninguna ruta del equipo en el repositorio— el perfil del usuario, el registry y los checkouts de git a los marcadores `[user]`, `[registry]` y `[git-checkouts]`. Las 205 ubicaciones de pánico pasaron a mostrarse como `[registry]\index.crates.io-…\crate-x.y.z\src\…` y se comprobó por código que ya no queda ninguna ruta `Users\` ni `\.cargo` en los binarios.
+- `scripts/audit-artifacts.ps1` (`npm run audit:artifacts`) escanea en ASCII y UTF-16 el binario de release sin empaquetar y los artefactos finales: falla la entrega si aparece cualquier ruta `Users\` o `Users/`, la ruta del perfil o el nombre de cuenta con su grafía canónica, o sourcemaps en `dist/`; avisa de `.cargo`, `.rustup`, `.git\` y de la entrada PDB (que solo contiene el nombre `supernotas.pdb`, sin ruta del equipo). El nombre de cuenta se lee del entorno en tiempo de ejecución y la comprobación cruda distingue mayúsculas para no confundirlo con palabras en minúscula de los diccionarios públicos que dependen del backend, como el de Brotli. El payload comprimido del NSIS se valida a través del binario sin comprimir que empaqueta.
+- Ambos artefactos 1.0.0 se regeneraron con el remapeo y superaron la auditoría con 0 fallos; la puerta de salida de la fase se re-ejecutó completa antes del empaquetado (142 pruebas unitarias, 34 Playwright, 22 de Rust y compilación de escritorio correcta). Los binarios anteriores, que incrustaban las rutas del equipo (SHA-256 `4421FAEA…` y `D4FC8403…`), quedan sustituidos.
+- Pendiente: cuando Cargo 1.101 esté estable, sustituir el remapeo del wrapper por `trim-paths = "object"` en `[profile.release]` de `src-tauri/Cargo.toml` y conservar la auditoría como puerta de salida permanente.
+
 ## Notas para el mantenimiento
 
 - La comprobación interactiva de las páginas del instalador y del diálogo de impresión del sistema con ratón físico queda recomendada para la QA manual de una futura versión, junto con las comprobaciones heredadas de la Fase 0.
-- Para generar una nueva entrega: actualizar la versión en `src/app/version.ts`, `package.json`, `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`, ejecutar `npm run check`, `npm run test:e2e` y `npm run tauri build`, y copiar el instalador y el portable a `artifacts/`.
+- Para generar una nueva entrega: actualizar la versión en `src/app/version.ts`, `package.json`, `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json` y ejecutar `npm run release`, que corre `npm run check`, `npm run test:e2e` y `npm run tauri build`, copia el instalador y el portable a `artifacts/` con el remapeo de rutas del equipo de compilación y termina con la auditoría de privacidad; `npm run audit:artifacts` se puede lanzar aparte en cualquier momento.
