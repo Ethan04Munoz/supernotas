@@ -67,9 +67,18 @@ fn startup_files() -> Vec<String> {
     current_file_args()
 }
 
+const DEFAULT_APPS_SETTINGS_URI: &str = "ms-settings:defaultapps";
+
 #[tauri::command]
 fn print_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.print().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn open_default_apps_settings() -> Result<(), String> {
+    open::that(DEFAULT_APPS_SETTINGS_URI).map_err(|error| {
+        format!("No se pudieron abrir las aplicaciones predeterminadas de Windows: {error}")
+    })
 }
 
 fn font_family_from_value_name(value_name: &str) -> Option<String> {
@@ -146,7 +155,8 @@ pub fn run() {
             clear_session,
             load_settings,
             save_settings,
-            read_local_image
+            read_local_image,
+            open_default_apps_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotas");
@@ -192,6 +202,11 @@ mod tests {
         assert_eq!(files, vec![absolute]);
 
         std::fs::remove_dir_all(&dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn opens_the_windows_default_apps_settings_uri() {
+        assert_eq!(DEFAULT_APPS_SETTINGS_URI, "ms-settings:defaultapps");
     }
 
     #[test]

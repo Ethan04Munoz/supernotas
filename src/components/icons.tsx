@@ -39,13 +39,21 @@ export function SuperNotasIcon({ size = 20, className }: IconProps) {
       viewBox="0 0 24 24"
       width={size}
     >
-      <rect fill="#0a64c2" height="20" rx="5" width="20" x="2" y="2" />
+      <defs>
+        <linearGradient id="supernotas-icon-gradient" x1="2" x2="22" y1="2" y2="22">
+          <stop offset="0" stopColor="#1477dc" />
+          <stop offset="1" stopColor="#084a9c" />
+        </linearGradient>
+      </defs>
+      <rect fill="url(#supernotas-icon-gradient)" height="20" rx="5" width="20" x="2" y="2" />
+      <rect fill="#d9edff" height="15.2" rx="2.2" width="12.4" x="7.2" y="4.1" />
+      <rect fill="#ffffff" height="15.2" rx="2.2" width="12.4" x="5.6" y="5.7" />
       <path
-        d="M7 8.25h10M7 12h10M7 15.75h6"
+        d="M8.4 9.7h6.6M8.4 12.6h6.6M8.4 15.5h4.2"
         fill="none"
-        stroke="#ffffff"
+        stroke="#0a64c2"
         strokeLinecap="round"
-        strokeWidth="1.9"
+        strokeWidth="1.7"
       />
     </svg>
   );

@@ -17,5 +17,5 @@ export function fileErrorMessage(error: unknown): string {
   if (isFileOperationError(error)) return error.message;
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
-  return 'Ha ocurrido un error inesperado al acceder al archivo.';
+  return 'Ha ocurrido un error inesperado.';
 }

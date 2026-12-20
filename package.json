@@ -1,7 +1,7 @@
 {
   "name": "supernotas",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A Windows 11 style tabbed notepad for Windows 10",
   "type": "module",
   "scripts": {

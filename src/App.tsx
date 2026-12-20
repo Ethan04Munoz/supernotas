@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Text } from '@codemirror/state';
 import { COMMANDS, type CommandId, type ResolvedCommand } from './app/commands';
+import { AboutDialog } from './components/AboutDialog';
 import { MessageDialog, type MessageDialogAction } from './components/MessageDialog';
 import { MarkdownPreview } from './components/MarkdownPreview';
 import { MenuBar } from './components/MenuBar';
@@ -55,6 +56,7 @@ import {
   onSecondInstanceOpen,
   onWindowMoved,
   onWindowResized,
+  openDefaultAppsSettings,
   pickOpenFiles,
   pickSaveFile,
   printWindow,
@@ -86,7 +88,7 @@ import { createInitialTabsState, getActiveTab, tabsReducer } from './state/tabs'
 
 const AVAILABLE_COMMANDS = new Set<CommandId>(
   Object.values(COMMANDS)
-    .filter((command) => command.phase <= 5)
+    .filter((command) => command.phase <= 6)
     .map((command) => command.id),
 );
 
@@ -163,6 +165,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemePreference>('system');
   const [startupMode, setStartupMode] = useState<StartupMode>('continue');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
   const [tabZoom, setTabZoom] = useState<Record<string, number>>({});
@@ -979,6 +982,46 @@ export default function App() {
     setPreviewWidth(clampPreviewWidth(width));
   }, []);
 
+  const resetSettings = useCallback(() => {
+    const defaults = DEFAULT_APP_SETTINGS;
+    const nextEditorSettings: EditorSettings = {
+      wordWrap: defaults.wordWrap,
+      lineNumbers: defaults.lineNumbers,
+      statusBar: defaults.statusBar,
+      fontFamily: defaults.fontFamily,
+      fontSize: defaults.fontSize,
+    };
+    themeRef.current = defaults.theme;
+    startupModeRef.current = defaults.startup;
+    editorSettingsRef.current = nextEditorSettings;
+    previewWidthRef.current = defaults.previewWidth;
+    setTheme(defaults.theme);
+    setStartupMode(defaults.startup);
+    setEditorSettings(nextEditorSettings);
+    setPreviewWidth(defaults.previewWidth);
+  }, []);
+
+  const handleRequestResetSettings = useCallback(() => {
+    void askDialog({
+      title: 'Restablecer ajustes',
+      message:
+        'Se restaurarán los valores predeterminados de apariencia, inicio, editor y vista previa. Las pestañas abiertas, los archivos, los borradores y las asociaciones de Windows no cambiarán.',
+      actions: [
+        { label: 'Cancelar', value: 'cancel', primary: true },
+        { label: 'Restablecer', value: 'reset' },
+      ],
+      cancelValue: 'cancel',
+    }).then((choice) => {
+      if (choice !== 'reset') return;
+      resetSettings();
+      showToast('Ajustes restablecidos.');
+    });
+  }, [askDialog, resetSettings, showToast]);
+
+  const handleOpenDefaultAppsSettings = useCallback(() => {
+    void openDefaultAppsSettings().catch((error) => showToast(fileErrorMessage(error)));
+  }, [showToast]);
+
   const togglePreview = useCallback(() => {
     const state = tabsStateRef.current;
     const tab = state.tabs.find((candidate) => candidate.id === state.activeTabId);
@@ -1100,6 +1143,9 @@ export default function App() {
         case 'app.settings':
           setSettingsOpen(true);
           break;
+        case 'app.about':
+          setAboutOpen(true);
+          break;
         case 'app.exit':
           void closeWindow().catch(() => undefined);
           break;
@@ -1161,8 +1207,7 @@ export default function App() {
           resetZoom();
           break;
         default: {
-          const definition = COMMANDS[commandId];
-          showToast(`«${definition.label}» estará disponible en la Fase ${definition.phase}.`);
+          showToast('La acción solicitada no está disponible.');
         }
       }
     },
@@ -1240,7 +1285,7 @@ export default function App() {
     theme,
   ]);
 
-  useAppShortcuts(commands, executeCommand, settingsOpen || messageDialog !== null);
+  useAppShortcuts(commands, executeCommand, settingsOpen || aboutOpen || messageDialog !== null);
 
   useEffect(() => {
     if (!sessionBootDoneRef.current) {
@@ -1672,21 +1717,37 @@ export default function App() {
             fontFamily={editorSettings.fontFamily}
             fonts={fonts}
             fontSize={editorSettings.fontSize}
+            lineNumbers={editorSettings.lineNumbers}
             onChangeFontFamily={(fontFamily) =>
               setEditorSettings((current) => ({ ...current, fontFamily }))
             }
             onChangeFontSize={(fontSize) =>
               setEditorSettings((current) => ({ ...current, fontSize }))
             }
+            onChangeLineNumbers={(lineNumbers) =>
+              setEditorSettings((current) => ({ ...current, lineNumbers }))
+            }
             onChangePreviewWidth={handlePreviewWidthChange}
             onChangeStartupMode={setStartupMode}
+            onChangeStatusBar={(statusBar) =>
+              setEditorSettings((current) => ({ ...current, statusBar }))
+            }
             onChangeTheme={setTheme}
+            onChangeWordWrap={(wordWrap) =>
+              setEditorSettings((current) => ({ ...current, wordWrap }))
+            }
             onClose={() => setSettingsOpen(false)}
+            onOpenDefaultApps={handleOpenDefaultAppsSettings}
+            onResetSettings={handleRequestResetSettings}
             previewWidth={previewWidth}
             startupMode={startupMode}
+            statusBar={editorSettings.statusBar}
             theme={theme}
+            wordWrap={editorSettings.wordWrap}
           />
         ) : null}
+
+        {aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : null}
 
         {messageDialog ? (
           <MessageDialog

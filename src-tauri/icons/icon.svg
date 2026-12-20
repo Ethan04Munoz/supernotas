@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="84" x2="904" y2="940" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1990f0" />
+      <stop offset="0.55" stop-color="#0b64c8" />
+      <stop offset="1" stop-color="#063f86" />
+    </linearGradient>
+    <filter id="shadow" x="120" y="120" width="800" height="820" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#031f44" flood-opacity="0.32" />
+    </filter>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="220" fill="url(#bg)" />
+  <rect x="84" y="84" width="856" height="856" rx="202" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="12" />
+  <g filter="url(#shadow)">
+    <rect x="332" y="186" width="496" height="642" rx="78" fill="#cfe8ff" fill-opacity="0.82" />
+    <rect x="228" y="232" width="520" height="642" rx="82" fill="#ffffff" />
+  </g>
+  <rect x="228" y="232" width="520" height="642" rx="82" fill="none" stroke="#b7d8f7" stroke-width="8" />
+  <g fill="none" stroke="#0a64c2" stroke-linecap="round" stroke-width="46">
+    <path d="M332 402h312" />
+    <path d="M332 528h312" />
+    <path d="M332 654h214" />
+  </g>
+  <circle cx="668" cy="214" r="52" fill="#ffb74a" />
+  <circle cx="668" cy="214" r="28" fill="#fff2d6" />
+</svg>

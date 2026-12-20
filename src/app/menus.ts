@@ -31,6 +31,8 @@ export const MENUS: MenuDefinition[] = [
       command('file.printPreview'),
       separator,
       { type: 'recent-files' },
+      command('app.about'),
+      separator,
       command('app.exit'),
     ],
   },

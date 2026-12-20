@@ -301,6 +301,111 @@ describe('App shell', () => {
     expect(settingsButton).toHaveFocus();
   });
 
+  it('toggles editor options from Settings and asks before resetting them', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ajustes' });
+
+    const wordWrap = within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' });
+    const lineNumbers = within(dialog).getByRole('checkbox', { name: 'Números de línea' });
+    const statusBar = within(dialog).getByRole('checkbox', { name: 'Barra de estado' });
+    expect(wordWrap).toBeChecked();
+    expect(lineNumbers).not.toBeChecked();
+    expect(statusBar).toBeChecked();
+
+    await user.click(wordWrap);
+    await user.click(lineNumbers);
+    expect(wordWrap).not.toBeChecked();
+    expect(lineNumbers).toBeChecked();
+
+    await user.click(statusBar);
+    expect(screen.queryByTestId('status-position')).not.toBeInTheDocument();
+    await user.click(statusBar);
+    expect(screen.getByTestId('status-position')).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Abrir aplicaciones predeterminadas' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Esta función solo está disponible dentro de la aplicación de escritorio.',
+      ),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Restablecer ajustes…' }));
+    const confirm = screen.getByRole('dialog', { name: 'Restablecer ajustes' });
+    expect(within(confirm).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    expect(within(confirm).getByRole('button', { name: 'Restablecer' })).toBeInTheDocument();
+
+    await user.click(within(confirm).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog', { name: 'Restablecer ajustes' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' })).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Restablecer ajustes…' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Restablecer ajustes' })).getByRole('button', {
+        name: 'Restablecer',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Restablecer ajustes' })).not.toBeInTheDocument(),
+    );
+    expect(within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Números de línea' })).not.toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Barra de estado' })).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Ajustes restablecidos.');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const ver = screen.getByRole('menuitem', { name: 'Ver' });
+    await user.click(ver);
+    expect(screen.getByRole('menuitemradio', { name: 'Ajuste de línea' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('menuitemradio', { name: 'Números de línea' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('menuitemradio', { name: 'Barra de estado' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('opens the About dialog, traps focus and restores focus on close', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const archivo = screen.getByRole('menuitem', { name: 'Archivo' });
+    await user.click(archivo);
+    await user.click(screen.getByRole('menuitem', { name: 'Acerca de SuperNotas' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Acerca de SuperNotas' });
+    expect(within(dialog).getByTestId('about-version')).toHaveTextContent('Versión 1.0.0');
+    expect(within(dialog).getByText(/Privacidad/)).toBeInTheDocument();
+    const closeIcon = within(dialog).getByRole('button', { name: 'Cerrar Acerca de' });
+    const footerClose = within(dialog).getByRole('button', { name: 'Cerrar' });
+    expect(closeIcon).toHaveFocus();
+
+    footerClose.focus();
+    fireEvent.keyDown(footerClose, { key: 'Tab' });
+    expect(closeIcon).toHaveFocus();
+    fireEvent.keyDown(closeIcon, { key: 'Tab', shiftKey: true });
+    expect(footerClose).toHaveFocus();
+
+    const swallowed = pressShortcut({ key: 's', ctrlKey: true });
+    expect(swallowed.defaultPrevented).toBe(true);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(archivo).toHaveFocus();
+  });
+
   it('captures file shortcuts, opens find and leaves editor shortcuts to CodeMirror', async () => {
     render(<App />);
 

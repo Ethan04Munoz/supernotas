@@ -264,6 +264,12 @@ export async function printWindow(): Promise<void> {
   await invoke('print_main_window');
 }
 
+export async function openDefaultAppsSettings(): Promise<void> {
+  if (!isTauriRuntime()) throw new Error(DESKTOP_ONLY_MESSAGE);
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('open_default_apps_settings');
+}
+
 export async function onSecondInstanceOpen(
   handler: (payload: SecondInstancePayload) => void,
 ): Promise<Unlisten> {

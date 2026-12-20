@@ -11,6 +11,7 @@ export type CommandId =
   | TabSelectId
   | 'tab.select.last'
   | 'app.settings'
+  | 'app.about'
   | 'app.exit'
   | 'file.open'
   | 'file.save'
@@ -167,6 +168,13 @@ export const COMMANDS: Record<CommandId, CommandDefinition> = {
     scope: 'app',
     shortcuts: shortcuts('Ctrl+,'),
     phase: 1,
+  },
+  'app.about': {
+    id: 'app.about',
+    label: 'Acerca de SuperNotas',
+    scope: 'app',
+    shortcuts: [],
+    phase: 6,
   },
   'app.exit': {
     id: 'app.exit',

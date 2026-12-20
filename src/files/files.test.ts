@@ -93,7 +93,7 @@ describe('file error helpers', () => {
     expect(fileErrorMessage(error)).toBe('El archivo supera el límite de 10 MB.');
     expect(fileErrorMessage(new Error('Fallo de permiso'))).toBe('Fallo de permiso');
     expect(fileErrorMessage('texto')).toBe('texto');
-    expect(fileErrorMessage({})).toBe('Ha ocurrido un error inesperado al acceder al archivo.');
+    expect(fileErrorMessage({})).toBe('Ha ocurrido un error inesperado.');
     expect(fileErrorCode(new Error('x'))).toBeNull();
   });
 });

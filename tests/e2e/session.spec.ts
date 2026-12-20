@@ -25,6 +25,7 @@ interface SessionSnapshot {
   saveSessionCalls: number;
   saveDraftCalls: string[];
   saveSettingsCalls: number;
+  openDefaultAppsCalls: number;
   settings: Record<string, unknown> | null;
   windowBounds: { x: number; y: number; width: number; height: number; maximized: boolean };
   failSaveSession: boolean;
@@ -74,6 +75,7 @@ async function snapshot(page: Page): Promise<SessionSnapshot> {
       saveSessionCalls: state.saveSessionCalls,
       saveDraftCalls: state.saveDraftCalls,
       saveSettingsCalls: state.saveSettingsCalls,
+      openDefaultAppsCalls: state.openDefaultAppsCalls,
       settings: state.settings,
       windowBounds: state.windowBounds,
       failSaveSession: state.failSaveSession,
@@ -186,6 +188,7 @@ async function installSessionMock(page: Page, options: SessionMockOptions = {}) 
       saveSessionCalls: 0,
       saveDraftCalls: [] as string[],
       saveSettingsCalls: 0,
+      openDefaultAppsCalls: 0,
       settings: null as Record<string, unknown> | null,
       windowBounds: { ...initialBounds },
       failSaveSession: false,
@@ -252,6 +255,9 @@ async function installSessionMock(page: Page, options: SessionMockOptions = {}) 
             return null;
           case 'startup_files':
             return [];
+          case 'open_default_apps_settings':
+            state.openDefaultAppsCalls += 1;
+            return null;
           case 'load_settings': {
             const raw = storage.get('settings');
             return raw ? JSON.parse(raw) : null;
@@ -796,4 +802,124 @@ test('restores the per-tab preview state and width and persists preview changes'
   await expect(preview).toBeVisible();
   expect(await preview.evaluate((element) => (element as HTMLElement).style.width)).toBe('55%');
   await expect(content.getByRole('heading', { name: 'Persistido' })).toBeVisible();
+});
+
+test('completes Settings with editor options, reset confirmation and Windows default apps integration', async ({
+  page,
+}) => {
+  await installSessionMock(page, {
+    settings: {
+      theme: 'dark',
+      startup: 'continue',
+      wordWrap: false,
+      lineNumbers: true,
+      statusBar: true,
+      fontFamily: 'Courier New',
+      fontSize: 20,
+      previewWidth: 0.7,
+    },
+  });
+  await page.goto('/');
+  await waitForReady(page);
+
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ajustes' });
+  await expect(dialog).toBeVisible();
+
+  const wordWrap = dialog.getByRole('checkbox', { name: 'Ajuste de línea' });
+  const lineNumbers = dialog.getByRole('checkbox', { name: 'Números de línea' });
+  const statusBar = dialog.getByRole('checkbox', { name: 'Barra de estado' });
+  await expect(wordWrap).not.toBeChecked();
+  await expect(lineNumbers).toBeChecked();
+  await expect(statusBar).toBeChecked();
+  await expect(dialog.getByLabel('Fuente')).toHaveValue('Courier New');
+  await expect(dialog.getByLabel('Tamaño')).toHaveValue('20');
+  await expect(dialog.getByLabel('Ancho')).toHaveValue('70');
+  await expect(dialog.getByRole('radio', { name: 'Oscuro' })).toBeChecked();
+
+  await wordWrap.check();
+  await lineNumbers.uncheck();
+  await expect(wordWrap).toBeChecked();
+  await expect(lineNumbers).not.toBeChecked();
+
+  await statusBar.uncheck();
+  await expect(page.getByTestId('status-position')).toHaveCount(0);
+  await statusBar.check();
+  await expect(page.getByTestId('status-position')).toHaveText('Ln 1, Col 1');
+
+  await dialog.getByRole('button', { name: 'Abrir aplicaciones predeterminadas' }).click();
+  await expect.poll(() => snapshot(page).then((state) => state.openDefaultAppsCalls)).toBe(1);
+
+  await dialog.getByRole('button', { name: 'Restablecer ajustes…' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Restablecer ajustes' });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByRole('radio', { name: 'Oscuro' })).toBeChecked();
+
+  await dialog.getByRole('button', { name: 'Restablecer ajustes…' }).click();
+  await confirm.getByRole('button', { name: 'Restablecer' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByRole('radio', { name: 'Sistema' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Ajuste de línea' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Números de línea' })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Barra de estado' })).toBeChecked();
+  await expect(dialog.getByLabel('Fuente')).toHaveValue('Consolas');
+  await expect(dialog.getByLabel('Tamaño')).toHaveValue('14');
+  await expect(dialog.getByLabel('Ancho')).toHaveValue('50');
+  await expect(page.getByTestId('status-position')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Ajustes restablecidos.');
+
+  await expect
+    .poll(
+      () =>
+        snapshot(page).then((state) => ({
+          theme: state.settings?.theme,
+          startup: state.settings?.startup,
+          wordWrap: state.settings?.wordWrap,
+          lineNumbers: state.settings?.lineNumbers,
+          statusBar: state.settings?.statusBar,
+          fontFamily: state.settings?.fontFamily,
+          fontSize: state.settings?.fontSize,
+          previewWidth: state.settings?.previewWidth,
+        })),
+      { timeout: 3000 },
+    )
+    .toEqual({
+      theme: 'system',
+      startup: 'continue',
+      wordWrap: true,
+      lineNumbers: false,
+      statusBar: true,
+      fontFamily: 'Consolas',
+      fontSize: 14,
+      previewWidth: 0.5,
+    });
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('menuitem', { name: 'Ver' }).click();
+  const viewMenu = page.getByRole('menu', { name: 'Ver' });
+  await expect(viewMenu.getByRole('menuitemradio', { name: 'Ajuste de línea' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(viewMenu.getByRole('menuitemradio', { name: 'Números de línea' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('menuitem', { name: 'Archivo' }).click();
+  const fileMenu = page.getByRole('menu', { name: 'Archivo' });
+  await fileMenu.getByRole('menuitem', { name: 'Acerca de SuperNotas' }).click();
+  const about = page.getByRole('dialog', { name: 'Acerca de SuperNotas' });
+  await expect(about).toBeVisible();
+  await expect(about.getByTestId('about-version')).toHaveText('Versión 1.0.0');
+  await expect(about.getByRole('button', { name: 'Cerrar Acerca de' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(about).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Archivo' })).toBeFocused();
 });

@@ -19,6 +19,12 @@ interface SettingsDialogProps {
   onChangeTheme: (theme: ThemePreference) => void;
   startupMode: StartupMode;
   onChangeStartupMode: (mode: StartupMode) => void;
+  wordWrap: boolean;
+  onChangeWordWrap: (value: boolean) => void;
+  lineNumbers: boolean;
+  onChangeLineNumbers: (value: boolean) => void;
+  statusBar: boolean;
+  onChangeStatusBar: (value: boolean) => void;
   previewWidth: number;
   onChangePreviewWidth: (width: number) => void;
   fontFamily: string;
@@ -26,6 +32,8 @@ interface SettingsDialogProps {
   fonts: string[];
   onChangeFontFamily: (font: string) => void;
   onChangeFontSize: (size: number) => void;
+  onOpenDefaultApps: () => void;
+  onResetSettings: () => void;
   onClose: () => void;
 }
 
@@ -38,11 +46,50 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+interface ToggleRowProps {
+  id: string;
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}
+
+function ToggleRow({ id, label, description, checked, onChange }: ToggleRowProps) {
+  const labelId = `${id}-label`;
+  const descriptionId = `${id}-description`;
+  return (
+    <div className="settings-toggle">
+      <div className="settings-toggle-text">
+        <label className="settings-toggle-label" htmlFor={id} id={labelId}>
+          {label}
+        </label>
+        <span className="settings-toggle-description" id={descriptionId}>
+          {description}
+        </span>
+      </div>
+      <input
+        aria-describedby={descriptionId}
+        checked={checked}
+        className="settings-toggle-input"
+        id={id}
+        onChange={(event) => onChange(event.target.checked)}
+        type="checkbox"
+      />
+    </div>
+  );
+}
+
 export function SettingsDialog({
   theme,
   onChangeTheme,
   startupMode,
   onChangeStartupMode,
+  wordWrap,
+  onChangeWordWrap,
+  lineNumbers,
+  onChangeLineNumbers,
+  statusBar,
+  onChangeStatusBar,
   previewWidth,
   onChangePreviewWidth,
   fontFamily,
@@ -50,6 +97,8 @@ export function SettingsDialog({
   fonts,
   onChangeFontFamily,
   onChangeFontSize,
+  onOpenDefaultApps,
+  onResetSettings,
   onClose,
 }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -190,32 +239,6 @@ export function SettingsDialog({
             </div>
           </section>
 
-          <section aria-labelledby="settings-preview-title" className="settings-section">
-            <h3 id="settings-preview-title">Vista previa de Markdown</h3>
-            <div className="settings-card settings-fields">
-              <div className="settings-field">
-                <label htmlFor="settings-preview-width">Ancho</label>
-                <div className="settings-range-field">
-                  <input
-                    id="settings-preview-width"
-                    max={75}
-                    min={25}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (Number.isFinite(value)) onChangePreviewWidth(value / 100);
-                    }}
-                    step={1}
-                    type="range"
-                    value={Math.round(previewWidth * 100)}
-                  />
-                  <span data-testid="settings-preview-width-value">
-                    {Math.round(previewWidth * 100)} %
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-
           <section aria-labelledby="settings-editor-title" className="settings-section">
             <h3 id="settings-editor-title">Editor</h3>
             <div className="settings-card settings-fields">
@@ -252,15 +275,116 @@ export function SettingsDialog({
                 />
               </div>
 
+              <fieldset className="settings-options-fieldset">
+                <legend>Opciones de edición</legend>
+                <ToggleRow
+                  checked={wordWrap}
+                  description="Divide las líneas largas para ajustarlas al ancho disponible."
+                  id="settings-word-wrap"
+                  label="Ajuste de línea"
+                  onChange={onChangeWordWrap}
+                />
+                <ToggleRow
+                  checked={lineNumbers}
+                  description="Muestra la numeración de líneas a la izquierda del texto."
+                  id="settings-line-numbers"
+                  label="Números de línea"
+                  onChange={onChangeLineNumbers}
+                />
+                <ToggleRow
+                  checked={statusBar}
+                  description="Muestra la barra inferior con posición, zoom, codificación y fin de línea."
+                  id="settings-status-bar"
+                  label="Barra de estado"
+                  onChange={onChangeStatusBar}
+                />
+              </fieldset>
+
               <p className="settings-description settings-fields-note">
                 El zoom se ajusta por pestaña con Ctrl+=, Ctrl+- y Ctrl+0.
               </p>
             </div>
           </section>
 
+          <section aria-labelledby="settings-preview-title" className="settings-section">
+            <h3 id="settings-preview-title">Vista previa de Markdown</h3>
+            <div className="settings-card settings-fields">
+              <div className="settings-field">
+                <label htmlFor="settings-preview-width">Ancho</label>
+                <div className="settings-range-field">
+                  <input
+                    id="settings-preview-width"
+                    max={75}
+                    min={25}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value)) onChangePreviewWidth(value / 100);
+                    }}
+                    step={1}
+                    type="range"
+                    value={Math.round(previewWidth * 100)}
+                  />
+                  <span data-testid="settings-preview-width-value">
+                    {Math.round(previewWidth * 100)} %
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-integration-title" className="settings-section">
+            <h3 id="settings-integration-title">Integración con Windows</h3>
+            <div className="settings-card settings-fields">
+              <p
+                className="settings-description settings-description-tight"
+                id="settings-integration-description"
+              >
+                Al instalar, SuperNotas se añade a la lista «Abrir con» para archivos `.txt` sin
+                cambiar la aplicación predeterminada. Para elegir SuperNotas como aplicación
+                predeterminada, abre Aplicaciones predeterminadas de Windows; el Bloc de notas
+                clásico no se modifica.
+              </p>
+              <div className="settings-action-row">
+                <button
+                  aria-describedby="settings-integration-description"
+                  className="button"
+                  onClick={onOpenDefaultApps}
+                  title="Abrir la página de aplicaciones predeterminadas de Windows"
+                  type="button"
+                >
+                  Abrir aplicaciones predeterminadas
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-reset-title" className="settings-section">
+            <h3 id="settings-reset-title">Restablecer</h3>
+            <div className="settings-card settings-fields">
+              <p
+                className="settings-description settings-description-tight"
+                id="settings-reset-description"
+              >
+                Restaura apariencia, inicio, opciones del editor y ancho de vista previa a sus
+                valores predeterminados. No cierra pestañas ni borra archivos, borradores o
+                asociaciones de Windows.
+              </p>
+              <div className="settings-action-row">
+                <button
+                  aria-describedby="settings-reset-description"
+                  className="button"
+                  onClick={onResetSettings}
+                  type="button"
+                >
+                  Restablecer ajustes…
+                </button>
+              </div>
+            </div>
+          </section>
+
           <p className="settings-note">
-            El restablecimiento de ajustes y las preferencias de integración llegarán en fases
-            posteriores. La codificación y el fin de línea se cambian desde la barra de estado.
+            La codificación y el fin de línea se cambian desde la barra de estado. Los datos de
+            sesión y ajustes se guardan solo en este equipo.
           </p>
         </div>
 

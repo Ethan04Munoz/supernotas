@@ -23,6 +23,7 @@ const platform = vi.hoisted(() => ({
   onSecondInstanceOpen: vi.fn(),
   onWindowMoved: vi.fn(),
   onWindowResized: vi.fn(),
+  openDefaultAppsSettings: vi.fn(),
   pickOpenFiles: vi.fn(),
   pickSaveFile: vi.fn(),
   printWindow: vi.fn(),
@@ -165,6 +166,7 @@ beforeEach(() => {
   platform.loadSession.mockResolvedValue(withDrafts(null, {}));
   platform.loadSettings.mockResolvedValue({ ...DEFAULT_APP_SETTINGS });
   platform.minimizeWindow.mockResolvedValue(undefined);
+  platform.openDefaultAppsSettings.mockResolvedValue(undefined);
   platform.pickOpenFiles.mockResolvedValue([]);
   platform.pickSaveFile.mockResolvedValue(null);
   platform.printWindow.mockResolvedValue(undefined);
@@ -655,6 +657,109 @@ describe('close errors, startup settings and window bounds', () => {
           expect.objectContaining({ startup: 'continue', fontSize: 20 }),
         ),
       { timeout: 1500 },
+    );
+  });
+
+  it('resets preferences to defaults after confirmation without closing tabs and persists them', async () => {
+    const user = userEvent.setup();
+    platform.loadSettings.mockResolvedValue({
+      ...DEFAULT_APP_SETTINGS,
+      theme: 'dark',
+      startup: 'blank',
+      wordWrap: false,
+      lineNumbers: true,
+      statusBar: false,
+      fontFamily: 'Courier New',
+      fontSize: 20,
+      previewWidth: 0.7,
+    });
+    await renderApp();
+    await user.click(editor());
+    await user.keyboard('texto sin guardar');
+    await waitFor(() => expect(screen.getByTestId('tab-dirty-dot')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ajustes' });
+    expect(within(dialog).getByRole('radio', { name: 'Oscuro' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' })).not.toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Números de línea' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Barra de estado' })).not.toBeChecked();
+    expect(within(dialog).getByLabelText('Fuente')).toHaveValue('Courier New');
+    expect(within(dialog).getByLabelText('Tamaño')).toHaveValue(20);
+    expect((within(dialog).getByLabelText('Ancho') as HTMLInputElement).value).toBe('70');
+    expect(within(dialog).getByRole('note')).toHaveTextContent(
+      'Los borradores de la sesión actual se descartarán en el próximo inicio.',
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Restablecer ajustes…' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Restablecer ajustes' })).getByRole('button', {
+        name: 'Cancelar',
+      }),
+    );
+    expect(within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' })).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Restablecer ajustes…' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Restablecer ajustes' })).getByRole('button', {
+        name: 'Restablecer',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('radio', { name: 'Sistema' })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Ajuste de línea' })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Números de línea' })).not.toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Barra de estado' })).toBeChecked();
+      expect(within(dialog).getByLabelText('Fuente')).toHaveValue('Consolas');
+      expect(within(dialog).getByLabelText('Tamaño')).toHaveValue(14);
+      expect((within(dialog).getByLabelText('Ancho') as HTMLInputElement).value).toBe('50');
+      expect(within(dialog).getByLabelText('Al iniciar')).toHaveValue('continue');
+    });
+    expect(screen.getByTestId('status-position')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Ajustes restablecidos.');
+    expect(screen.getByRole('tab', { name: 'Sin título' })).toBeInTheDocument();
+    expect(await docText()).toBe('texto sin guardar');
+    await waitFor(
+      () =>
+        expect(platform.saveSettings).toHaveBeenCalledWith(
+          expect.objectContaining({
+            schemaVersion: SCHEMA_VERSION,
+            theme: 'system',
+            startup: 'continue',
+            wordWrap: true,
+            lineNumbers: false,
+            statusBar: true,
+            fontFamily: 'Consolas',
+            fontSize: 14,
+            previewWidth: 0.5,
+          }),
+        ),
+      { timeout: 1500 },
+    );
+  });
+
+  it('opens the Windows default apps page from Settings and reports failures as a toast', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ajustes' });
+    const button = within(dialog).getByRole('button', {
+      name: 'Abrir aplicaciones predeterminadas',
+    });
+
+    await user.click(button);
+    await waitFor(() => expect(platform.openDefaultAppsSettings).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    platform.openDefaultAppsSettings.mockRejectedValueOnce(
+      new Error('No se pudo abrir Aplicaciones predeterminadas.'),
+    );
+    await user.click(button);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No se pudo abrir Aplicaciones predeterminadas.',
+      ),
     );
   });
 

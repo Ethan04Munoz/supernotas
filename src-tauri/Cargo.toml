@@ -1,6 +1,6 @@
 [package]
 name = "supernotas"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Windows 11 style tabbed notepad for Windows 10"
 edition = "2024"
 
@@ -22,6 +22,7 @@ tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-opener = "2"
 winreg = "0.56.0"
 base64 = "0.22"
+open = { version = "5", features = ["shellexecute-on-windows"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

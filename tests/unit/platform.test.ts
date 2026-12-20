@@ -12,6 +12,7 @@ import {
   loadSettings,
   onCloseRequested,
   onWindowMoved,
+  openDefaultAppsSettings,
   openExternalUrl,
   pickOpenFiles,
   pickSaveFile,
@@ -93,6 +94,7 @@ describe('platform bridge', () => {
     await expect(readLocalImage('C:\\notas\\doc.md', 'foto.png')).rejects.toThrow(
       /aplicación de escritorio/,
     );
+    await expect(openDefaultAppsSettings()).rejects.toThrow(/aplicación de escritorio/);
   });
 
   it('opens only allowed external URLs and rejects unsafe protocols', async () => {

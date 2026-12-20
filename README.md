@@ -6,11 +6,13 @@ El plan completo y las siete fases de desarrollo están en [`PLAN.md`](./PLAN.md
 
 ## Estado actual
 
-**Fase 5 — Vista previa Markdown e impresión completa.**
+**Versión 1.0.0 — Fase 6 completada: acabados, QA y distribución.**
 
-Los archivos `.md`, `.markdown` y `.mkd` muestran una vista previa de solo lectura junto al editor, activable con el botón de la barra de menús o `Ctrl+Shift+V`; en el resto de extensiones queda deshabilitada con explicación y se habilita al momento al guardar como Markdown. El panel derecho tiene divisor arrastrable o controlable por teclado entre el 25 % y el 75 % (50 % por defecto), actualización en vivo con retardo de 160 ms, scroll independiente, estado abierto/cerrado por pestaña en la sesión y ancho persistente en Ajustes. Renderiza tablas, tareas de solo lectura, tachado, citas, autollenlaces, enlaces y código resaltado con `markdown-it`, `highlight.js` y DOMPurify; el HTML crudo está deshabilitado, las imágenes remotas se bloquean con un marcador y los enlaces externos solo se abren mediante el plugin `opener` si son `http`, `https` o `mailto`, sin navegar la ventana. Las imágenes locales relativas se cargan con validación de ruta, tipo, firma y límite de 10 MB en Rust, con caché en memoria y marcador si faltan. Con la vista previa abierta, Archivo ofrece «Imprimir vista previa» reutilizando el contenedor de impresión HTML.
+SuperNotas es un bloc de notas completo para Windows 10: pestañas con sesión persistente, cierre sin diálogos, archivos UTF-8/UTF-16/ANSI con CRLF/LF/CR, búsqueda y reemplazo, vista previa Markdown lado a lado con imágenes locales e impresión renderizada, Ajustes completos con restablecimiento, integración opcional con `.txt` en «Abrir con» y Aplicaciones predeterminadas, diálogo Acerca de e instalador NSIS por usuario con ejecutable portable. La guía de uso está en [`docs/user-guide.md`](./docs/user-guide.md).
 
-Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre con ratón físico de pestañas y del divisor de la vista previa para la QA final. La Fase 6 completará el resto de Ajustes (restablecer), el diálogo Acerca de y la distribución NSIS/portable. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md), [`docs/phase-3-verification.md`](./docs/phase-3-verification.md), [`docs/phase-4-verification.md`](./docs/phase-4-verification.md) y [`docs/phase-5-verification.md`](./docs/phase-5-verification.md).
+El instalador `SuperNotas_1.0.0_x64-setup.exe` instala por usuario en `%LOCALAPPDATA%\SuperNotas` sin permisos de administrador e incluye el arranque de WebView2. Durante la instalación ofrece la casilla **Asociar SuperNotas con archivos .txt**: sin marcarla solo se añade a «Abrir con»; al marcarla se registra la asociación sin eliminar ni modificar el Bloc de notas clásico. El ejecutable portable `SuperNotas_1.0.0_portable.exe` funciona sin instalación y guarda los datos en `%LOCALAPPDATA%\com.supernotas.notepad\`.
+
+Siguen pendientes las **tres comprobaciones interactivas** heredadas de la Fase 0 (redimensionado con ratón, arrastrar y soltar físico desde el Explorador y diálogo de impresión del sistema), aceptadas para quedar documentadas mientras la sesión de Windows estuvo bloqueada, más el arrastre con ratón físico de pestañas y del divisor de la vista previa para la QA final. El detalle de cada fase está en [`docs/phase-0-verification.md`](./docs/phase-0-verification.md), [`docs/phase-1-verification.md`](./docs/phase-1-verification.md), [`docs/phase-2-verification.md`](./docs/phase-2-verification.md), [`docs/phase-3-verification.md`](./docs/phase-3-verification.md), [`docs/phase-4-verification.md`](./docs/phase-4-verification.md), [`docs/phase-5-verification.md`](./docs/phase-5-verification.md) y [`docs/phase-6-verification.md`](./docs/phase-6-verification.md).
 
 ## Tecnologías
 
@@ -46,6 +48,18 @@ npm run tauri dev
 ```
 
 La primera compilación de Rust tarda varios minutos; las siguientes son incrementales.
+
+## Distribución
+
+```powershell
+npm run tauri build
+```
+
+El comando genera el ejecutable `src-tauri/target/release/supernotas.exe` y el instalador NSIS por usuario `src-tauri/target/release/bundle/nsis/SuperNotas_1.0.0_x64-setup.exe`. El ejecutable de `target/release` es la base del portable: se puede copiar como `SuperNotas_1.0.0_portable.exe` y ejecutar sin instalación. Los artefactos de una entrega se guardan en `artifacts/` (ignorada por git).
+
+- **Instalador:** por usuario, en español, con arranque de WebView2 incluido y casilla opcional de asociación `.txt`. Registra la aplicación en «Abrir con» y en Aplicaciones predeterminadas sin tocar el Bloc de notas clásico.
+- **Portable:** un único `.exe`; requiere WebView2 Runtime en el equipo y usa los mismos datos locales en `%LOCALAPPDATA%\com.supernotas.notepad\`.
+- **Desinstalación:** elimina el programa, accesos directos y registros de integración; restaura la clase `.txt` anterior si seguía apuntando a SuperNotas y permite eliminar los datos de la aplicación.
 
 ## Scripts
 
@@ -88,20 +102,23 @@ supernotas/
     e2e/                  Pruebas Playwright
     setup.ts              Configuración de Vitest y Testing Library
   src-tauri/              Aplicación Tauri
-    src/                  Backend Rust (archivos y códecs, imágenes locales, sesión y ajustes, instancia única, impresión)
+    src/                  Backend Rust (archivos y códecs, imágenes locales, sesión y ajustes, instancia única, impresión, integración con Windows)
     capabilities/         Permisos de ventana y plugins
-    icons/                Iconos de la aplicación
-    tauri.conf.json       Configuración de ventana, CSP y empaquetado
-  docs/                   Decisiones y verificaciones técnicas
+    icons/                Iconos de la aplicación y fuente SVG
+    nsis/                 Plantilla NSIS e hooks de integración opcional con .txt
+    tauri.conf.json       Configuración de ventana, CSP, versión y empaquetado
+  docs/                   Decisiones, guía de uso y verificaciones técnicas
   PLAN.md                 Plan del proyecto y fases
 ```
 
 ## Documentación
 
 - [`PLAN.md`](./PLAN.md): alcance, arquitectura, comportamiento y fases.
+- [`docs/user-guide.md`](./docs/user-guide.md): guía de uso, instalación, atajos, ajustes, privacidad y solución de problemas.
 - [`docs/phase-0-verification.md`](./docs/phase-0-verification.md): entorno, resultados de los spikes y decisiones tomadas.
 - [`docs/phase-1-verification.md`](./docs/phase-1-verification.md): shell, pestañas, menús, atajos y comprobaciones de la Fase 1.
 - [`docs/phase-2-verification.md`](./docs/phase-2-verification.md): editor, búsqueda y reemplazo, portapapeles, ajustes y comprobaciones de la Fase 2.
 - [`docs/phase-3-verification.md`](./docs/phase-3-verification.md): archivos, codificaciones, recientes, arrastrar y soltar, impresión y comprobaciones de la Fase 3.
 - [`docs/phase-4-verification.md`](./docs/phase-4-verification.md): sesión, borradores, cierre y recuperación, conflictos y comprobaciones de la Fase 4.
 - [`docs/phase-5-verification.md`](./docs/phase-5-verification.md): vista previa Markdown, imágenes locales, seguridad de renderizado, ancho persistente e impresión de la Fase 5.
+- [`docs/phase-6-verification.md`](./docs/phase-6-verification.md): acabados, accesibilidad, icono, instalador NSIS, portable y verificación de la versión 1.0.0.
